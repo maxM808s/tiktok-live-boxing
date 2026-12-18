@@ -12,7 +12,7 @@ const translationsHe=["מרכז השליטה בשידור","אולפן מקומ�
 const originalLabels={};
 
 const KEY="boxing-arena-v1";
-const defaults={language:"en",blueName:"BIBI",redName:"EISENKOT",blueImage:"",redImage:"",duration:60,remaining:60,giftInfoPosition:"bottom",blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:"ready",winner:null,startedAt:0,endsAt:0,action:null,revision:0};
+const defaults={arenaView:"2d",language:"en",blueName:"BIBI",redName:"EISENKOT",blueImage:"",redImage:"",duration:60,remaining:60,giftInfoPosition:"bottom",blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:"ready",winner:null,startedAt:0,endsAt:0,action:null,revision:0};
 const normalizeState=createStateValidator(defaults,giftRules);
 function read(){try{
  const raw=localStorage.getItem(KEY)||"{}";if(new TextEncoder().encode(raw).length>MAX_STATE_BYTES)throw Error("State too large");
@@ -35,7 +35,7 @@ let state=read();
 let giftDraft=giftRules.validate(state);
 const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel(KEY):null;
 function commit(patch,command){
- if(serverClock&&sendCommand){const keys=["mode","language","blueName","redName","blueImage","redImage","duration","giftInfoPosition","blueAttackGifts","redAttackGifts","blueHealGift","redHealGift"];sendCommand(command||{type:"settings",patch:Object.fromEntries(keys.filter(key=>Object.hasOwn(patch,key)).map(key=>[key,patch[key]]))});return}
+ if(serverClock&&sendCommand){const keys=["arenaView","mode","language","blueName","redName","blueImage","redImage","duration","giftInfoPosition","blueAttackGifts","redAttackGifts","blueHealGift","redHealGift"];sendCommand(command||{type:"settings",patch:Object.fromEntries(keys.filter(key=>Object.hasOwn(patch,key)).map(key=>[key,patch[key]]))});return}
  state=normalizeState({...state,...patch,revision:Math.max(Date.now(),Number(state.revision)+1)});try{localStorage.setItem(KEY,JSON.stringify(state))}catch{log(state.language==="he"?"לא ניתן לשמור בדפדפן":"Browser storage unavailable")}channel?.postMessage(state);publishState(state);renderControls()}
 function sync(next){try{const verified=normalizeState(next);if(verified.revision>=state.revision){state=verified;localize();renderControls()}}catch{log(state.language==="he"?"מצב סנכרון לא תקין נדחה":"Invalid synchronized state rejected")}}
 channel&&(channel.onmessage=e=>sync(e.data));
@@ -65,9 +65,13 @@ function reset(){commit(resetMatch(state),{type:"reset"});log(state.language==="
 function finish(){const patch=settleRound(state,healthWinner(state));if(!patch)return;commit(patch);log(state.language==="he"?"הסיבוב הסתיים: "+({blue:state.blueName,red:state.redName,draw:"תיקו"}[patch.winner]):"Round finished: "+patch.winner)}
 function pause(){const patch=pauseMatch(state);if(patch){commit(patch,{type:"pause"});log(state.language==="he"?(patch.phase==="finished"?"המשחק הסתיים":"המשחק הושהה"):(patch.phase==="finished"?"Match finished":"Match paused"))}}
 function modeName(mode){return (state.language==="he"?{single:"סיבוב בודד",endless:"סיבובים אינסופיים",best3:"הטוב מ־3",best5:"הטוב מ־5"}:{single:"Single round",endless:"Endless rounds",best3:"Best of 3",best5:"Best of 5"})[mode]}
-function renderControls(){if(!$("save"))return;localize();refreshStats();refreshGiftControls();document.querySelectorAll("[data-test-gift]").forEach(b=>b.disabled=state.phase!=="running");$("start").disabled=["running","intermission"].includes(state.phase);$("pause").disabled=!["running","intermission"].includes(state.phase);$("matchMode").disabled=["running","intermission","paused"].includes(state.phase);
+function renderControls(){if(!$("save"))return;$("arenaView").value=state.arenaView;localize();refreshStats();refreshGiftControls();document.querySelectorAll("[data-test-gift]").forEach(b=>b.disabled=state.phase!=="running");$("start").disabled=["running","intermission"].includes(state.phase);$("pause").disabled=!["running","intermission"].includes(state.phase);$("matchMode").disabled=["running","intermission","paused"].includes(state.phase);
 $("start").querySelector("span").textContent=state.language==="he"?(state.phase==="paused"?"המשך משחק":state.phase==="finished"?"משחק חדש":"התחלת משחק"):(state.phase==="paused"?"Resume match":state.phase==="finished"?"New match":"Start match");const status=$("status");if(status&&!status.dataset.connected)status.textContent=state.language==="he"?"מצב הדגמה · אין חיבור לשידור חי":"Demo mode · no live connection"}
 if($("save")){for(const field of ["language","blueName","redName","blueImage","redImage","duration","giftInfoPosition","matchMode"]){$(field).value=field==="matchMode"?state.mode:state[field];}
+$("arenaView").onchange=()=>commit({arenaView:$("arenaView").value});
+window.addEventListener("message",e=>{
+ if(e.origin===location.origin&&e.source===document.querySelector("iframe")?.contentWindow&&e.data?.type==="arena-renderer")$("viewError").hidden=!e.data.fallback;
+});
 $("save").onclick=()=>{const patch={...giftRules.validate(giftDraft),giftInfoPosition:$("giftInfoPosition").value};for(const f of ["language","blueName","redName","blueImage","redImage"])patch[f]=$(f).value.trim();if(!safePortraitURL(patch.blueImage)||!safePortraitURL(patch.redImage)){log(state.language==="he"?"יש להזין כתובת תמונה תקינה מסוג HTTP(S), ללא פרטי כניסה":"Use valid HTTP(S) portrait URLs without embedded credentials");return}patch.duration=clamp(Math.round(Number($("duration").value)||60),15,300);patch.blueName=patch.blueName||"BIBI";patch.redName=patch.redName||"EISENKOT";if(["ready","finished"].includes(state.phase)){patch.remaining=patch.duration;patch.remainingMs=patch.duration*1000;const mode=$("matchMode").value;if(mode!==state.mode)Object.assign(patch,resetMatch({...state,...patch,mode}))}$("duration").value=patch.duration;$("blueName").value=patch.blueName;$("redName").value=patch.redName;commit(patch);log(state.language==="he"?"ההגדרות נשמרו":"Settings saved")};
 $("start").onclick=start;$("reset").onclick=reset;$("pause").onclick=pause;
 $("matchMode").onchange=()=>{if(!["ready","finished"].includes(state.phase)){$("matchMode").value=state.mode;return}commit(resetMatch({...state,mode:$("matchMode").value}));log(state.language==="he"?"מצב המשחק נשמר":"Game mode applied")};
@@ -359,7 +363,38 @@ function giftInformation(side,x,y,showName){
  txt(he?"ריפוי":"Heal",x+184,top+57,18,"#87e9b4");
  if(healing)giftIcon(healing,x+117,top+34,29);else txt("—",x+131,top+57,18,"#7185a5");
 }
+let stage,loading=false,failed=false;
+function viewStatus(mode){
+ if(canvas.dataset.renderer===mode)return;
+ canvas.dataset.renderer=mode;
+ if(parent!==window)parent.postMessage({type:"arena-renderer",fallback:mode==="fallback"},location.origin);
+}
+function fail3d(error){
+ console.warn("Using 2D arena",error);
+ failed=true;stage?.dispose();stage=null;
+}
 function arena(t){
+ if(state.arenaView==="2d"){
+  if(stage){stage.dispose();stage=null}
+  failed=false;viewStatus("2d");
+ }else if(!failed){
+  if(stage){
+   try{
+    stage.draw(state,t);
+    viewStatus("3d");
+    return;
+   }catch(error){fail3d(error)}
+  }else if(!loading){
+   loading=true;
+   import("./arena3d.mjs").then(({createArena})=>{
+    if(state.arenaView!=="2d")stage=createArena({ctx,portraits,fighterName,giftInformation,txt,box});
+   }).catch(fail3d).finally(()=>loading=false);
+  }
+ }
+ if(failed)viewStatus("fallback");
+ classic(t);
+}
+function classic(t){
 const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#060d20");bg.addColorStop(.52,"#162c56");bg.addColorStop(1,"#091126");ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
 glow(70,310,230,"#1b74ff55");glow(460,300,230,"#fa315b44");
 for(let i=0;i<7;i++){const x=40+i*77;glow(x,315,65,"#a7d6ff25");ellipse(x,315,8,8,"#cceaff")}
@@ -400,15 +435,15 @@ if(state.phase==="intermission"){const next=Math.max(0,Math.ceil((state.nextRoun
 let lastFrame=0;
 function draw(t){const dt=Math.min(2.5,(t-lastFrame)/16.67||1);lastFrame=t;
 ctx.save();const a=state.action,age=a?Date.now()-a.at:9999;
-if(a?.type!=="heal"&&age>150&&age<350){const shake=a.power>=20?8:3;ctx.translate(rnd(-shake,shake),rnd(-shake,shake))}
+if(!stage&&a?.type!=="heal"&&age>150&&age<350){const shake=a.power>=20?8:3;ctx.translate(rnd(-shake,shake),rnd(-shake,shake))}
 arena(t);ctx.restore();
-if(a&&a.type!=="heal"&&age>=180&&age<660&&a.at!==lastAction.at){lastAction.at=a.at;burst(a.side==="blue"?315:225,a.type==="special"?484:522,a.side,a.type==="special")}
+if(!stage&&a&&a.type!=="heal"&&age>=180&&age<660&&a.at!==lastAction.at){lastAction.at=a.at;burst(a.side==="blue"?315:225,a.type==="special"?484:522,a.side,a.type==="special")}
 for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=.22*dt;p.life-=dt;ctx.globalAlpha=clamp(p.life/p.max,0,1);ellipse(p.x,p.y,p.r,p.r,p.color);ctx.globalAlpha=1;if(p.life<=0)particles.splice(i,1)}
 portrait("blue",state.blueImage);portrait("red",state.redImage);
 requestAnimationFrame(draw)}
 requestAnimationFrame(draw)}
 
-// Only the dashboard tab owns the match timer. This avoids duplicate timeouts.
+// Static hosting fallback. The launcher runs the server clock.
 localize();renderControls();
 if($("save"))setInterval(()=>{if(!clockReady||serverClock)return;const patch=tickMatch(state);if(patch){commit(patch);log(state.language==="he"?(patch.phase==="running"?"סיבוב חדש התחיל":"תוצאת הסיבוב נשמרה"):(patch.phase==="running"?"New round started":"Round result recorded"))}},150);
 

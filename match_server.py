@@ -4,7 +4,7 @@ import uuid
 
 BREAK_MS = 3000
 MAX_INTEGER = 9007199254740991
-SETTINGS = {'mode', 'language', 'blueName', 'redName', 'blueImage', 'redImage', 'duration',
+SETTINGS = {'arenaView', 'mode', 'language', 'blueName', 'redName', 'blueImage', 'redImage', 'duration',
             'giftInfoPosition', 'blueAttackGifts', 'redAttackGifts', 'blueHealGift', 'redHealGift'}
 
 

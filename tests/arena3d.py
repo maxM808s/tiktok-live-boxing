@@ -1,0 +1,83 @@
+"""Local Chromium smoke test. Requires Python Playwright and Chromium."""
+import shutil
+import sys
+import threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from server import ArenaHTTPServer, ArenaHandler
+
+
+class Quiet(ArenaHandler):
+    def log_message(self, *args):
+        pass
+
+
+def check(browser, base):
+    errors = []
+    dashboard = browser.new_page()
+    dashboard.on('pageerror', lambda error: errors.append(str(error)))
+    dashboard.goto(base)
+    preview = dashboard.frames[1]
+    preview.wait_for_selector('canvas[data-renderer="2d"]')
+    control = dashboard.locator('#arenaView')
+    capture = browser.new_page()
+    capture.on('pageerror', lambda error: errors.append(str(error)))
+    capture.goto(base + '/overlay.html?capture=1')
+    capture.wait_for_selector('canvas[data-renderer="2d"]')
+    def command(**payload):
+        res = dashboard.request.post(base + '/api/command', data=payload,
+                                     headers={'X-Boxing-Request': '1'})
+        assert res.ok, res.text()
+        return res.json()['state']
+
+    command(type='settings', patch=dict(mode='endless', duration=180, language='he', blueHealGift='6064'))
+    started = command(type='start')
+    control.select_option('3d')
+    for view in (capture, preview):
+        view.wait_for_selector('canvas[data-renderer="3d"][data-phase="running"]')
+    assert command(type='gift', giftId='5269', count=10)['blueHp'] == 90
+    healed = command(type='gift', giftId='6064', count=2)
+    assert healed['blueHp'] == 92 and healed['endsAt'] == started['endsAt']
+    control.select_option('overhead')
+    capture.wait_for_selector('canvas[data-camera="overhead"]')
+    command(type='settings', patch=dict(giftInfoPosition='aboveNames'))
+    capture.wait_for_selector('canvas[data-gift-info-position="aboveNames"]')
+    assert capture.locator('html').get_attribute('dir') == 'rtl'
+    control.select_option('ringside')
+    capture.wait_for_selector('canvas[data-camera="ringside"]')
+    won = command(type='gift', giftId='5655', count=100)
+    assert won['blueScore'] == 1
+    capture.wait_for_selector('canvas[data-floor-score="1-0"]')
+    capture.wait_for_selector('canvas[data-round="2"][data-phase="running"]')
+    control.select_option('2d')
+    for view in (preview, capture):
+        view.wait_for_selector('canvas[data-renderer="2d"][data-round="2"]')
+    capture.close()
+    preview.evaluate("""() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type,...args){
+        return type.includes('webgl') ? null : original.call(this,type,...args);
+      }
+    }""")
+    control.select_option('3d')
+    preview.wait_for_selector('canvas[data-renderer="fallback"]')
+    dashboard.wait_for_selector('#viewError:visible')
+    control.select_option('2d')
+    dashboard.wait_for_selector('#viewError', state='hidden')
+    assert not errors, errors
+    print('PASS: 2D/3D sync across profiles, RTL, cameras, gifts, KO, next round and fallback.')
+
+
+if __name__ == '__main__':
+    with ArenaHTTPServer(('127.0.0.1', 0), Quiet) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=shutil.which('chromium'),
+                                             args=['--enable-unsafe-swiftshader'])
+                check(browser, f'http://127.0.0.1:{server.server_port}')
+                browser.close()
+        finally:
+            server.shutdown()

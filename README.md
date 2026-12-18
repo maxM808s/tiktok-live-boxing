@@ -16,6 +16,19 @@ Requirements: Python 3, a modern browser, and TikFinity Desktop for live gift ev
 
 On other systems, run `python server.py` from the project folder and open the dashboard URL above. When updating, close the old server before starting the launcher again.
 
+## Arena views
+
+Choose **Arena view** above the dashboard preview. The selection applies immediately to the preview and separate capture window, including during a round. Switching views preserves health, points, gift assignments and the timer.
+
+- **2D · Classic** is the default and uses the original artwork.
+- **3D · Auto camera** moves between ringside and overhead shots during play.
+- **3D · Ringside** keeps the camera close to the fighters.
+- **3D · Overhead** shows the entire ring and both scores on the canvas.
+
+The 3D arena uses two stylized boxers in suits. Custom names and portraits appear on their scorecards. Portraits do not replace the 3D heads. Set the language and gift panel position in Match setup. The lower-resolution dashboard preview saves graphics capacity for capture.
+
+3D requires WebGL. Each window falls back to 2D if it cannot start the 3D renderer. If a capture source shows 2D, check hardware acceleration in that browser or use the separate game window. Switch to Classic and back to retry. Check frame rate in LIVE Studio on the streaming PC before using 3D live.
+
 ## Game modes
 
 Rounds last 15–300 seconds and end at the deadline or a knockout. The fighter with more health at the deadline wins; equal health is a tie. Each win adds one point. Ties add no points.
@@ -101,3 +114,6 @@ python tests/security_server.py
 Browser regression scripts are in `tests/` and require a dedicated Chromium debugging session and the server ports specified in each script. Automated tests do not establish actual TikFinity LIVE or Windows capture compatibility.
 
 See [SECURITY.md](SECURITY.md) for the security review, local trust boundary, and replay-protection limitations.
+
+
+The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](vendor/three-LICENSE.txt). The browser smoke test `python tests/arena3d.py` requires Python Playwright and Chromium. It starts a temporary local game server and checks view switching, score synchronization, gift effects, round transitions and WebGL fallback.

@@ -12,7 +12,7 @@ from capture_window import launch_capture_window
 
 ROOT = Path(__file__).resolve().parent
 CATALOG = {g['id']: g for g in json.loads((ROOT / 'catalog.json').read_text(encoding='utf-8'))}
-PUBLIC_FILES = {'index.html', 'overlay.html', 'style.css', 'app.js', 'tikfinity.mjs',
+PUBLIC_FILES = {'index.html', 'overlay.html', 'style.css', 'app.js', 'arena3d.mjs', 'boxer.mjs', 'vendor/three.module.min.js', 'tikfinity.mjs',
                 'gift-rules.mjs', 'security.mjs', 'match.mjs', 'catalog.json'} | {g['image'] for g in CATALOG.values()}
 MAX_BODY = 16384
 MAX_INTEGER = 9007199254740991
@@ -54,6 +54,9 @@ def validate_state(value):
     if not keys.issubset(value):
         raise ValueError('Missing state fields')
     out = {key: value[key] for key in keys}
+    out['arenaView'] = value.get('arenaView', '2d')
+    if out['arenaView'] not in ('2d', '3d', 'ringside', 'overhead'):
+        raise ValueError('Invalid arena view')
     out['giftInfoPosition'] = value.get('giftInfoPosition', 'bottom')
     if out['giftInfoPosition'] not in ('bottom', 'aboveNames'):
         raise ValueError('Invalid gift information position')
