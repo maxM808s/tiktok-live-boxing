@@ -387,7 +387,7 @@ function arena(t){
   }else if(!loading){
    loading=true;
    import("./arena3d.mjs").then(({createArena})=>{
-    if(state.arenaView!=="2d")stage=createArena({ctx,portraits,fighterName,giftInformation,txt,box});
+    if(state.arenaView!=="2d")stage=createArena({ctx,portraits,fighterName,giftIcon,gifts:giftRules.gifts,txt,box});
    }).catch(fail3d).finally(()=>loading=false);
   }
  }
@@ -434,7 +434,9 @@ if(state.phase==="intermission"){const next=Math.max(0,Math.ceil((state.nextRoun
 }
 let lastFrame=0;
 function draw(t){const dt=Math.min(2.5,(t-lastFrame)/16.67||1);lastFrame=t;
-ctx.save();const a=state.action,age=a?Date.now()-a.at:9999;
+const pixelScale=stage&&state.arenaView!=="2d"&&parent===window?2:1;
+if(canvas.width!==540*pixelScale){canvas.width=540*pixelScale;canvas.height=960*pixelScale}
+ctx.save();ctx.scale(pixelScale,pixelScale);const a=state.action,age=a?Date.now()-a.at:9999;
 if(!stage&&a?.type!=="heal"&&age>150&&age<350){const shake=a.power>=20?8:3;ctx.translate(rnd(-shake,shake),rnd(-shake,shake))}
 arena(t);ctx.restore();
 if(!stage&&a&&a.type!=="heal"&&age>=180&&age<660&&a.at!==lastAction.at){lastAction.at=a.at;burst(a.side==="blue"?315:225,a.type==="special"?484:522,a.side,a.type==="special")}

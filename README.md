@@ -23,9 +23,9 @@ Choose **Arena view** above the dashboard preview. The selection applies immedia
 - **2D · Classic** is the default and uses the original artwork.
 - **3D · Auto camera** moves between ringside and overhead shots during play.
 - **3D · Ringside** keeps the camera close to the fighters.
-- **3D · Overhead** shows the entire ring and both scores on the canvas.
+- **3D · Overhead** looks down at both fighters and their score panels from an elevated angle.
 
-The 3D arena uses two stylized boxers in suits. Custom names and portraits appear on their scorecards. Portraits do not replace the 3D heads. Set the language and gift panel position in Match setup. The lower-resolution dashboard preview saves graphics capacity for capture.
+The 3D arena features suited fighters with a high guard. Floating labels show their names and health. The floor panels display each fighter’s name and wins. Gift cards show the action, icon and catalog coin value. Custom names and portraits appear on their scorecards. Portraits do not replace the 3D heads. Set the language and gift panel position in Match setup. The lower-resolution dashboard preview saves graphics capacity for capture.
 
 3D requires WebGL. Each window falls back to 2D if it cannot start the 3D renderer. If a capture source shows 2D, check hardware acceleration in that browser or use the separate game window. Switch to Classic and back to retry. Check frame rate in LIVE Studio on the streaming PC before using 3D live.
 
@@ -115,5 +115,9 @@ Browser regression scripts are in `tests/` and require a dedicated Chromium debu
 
 See [SECURITY.md](SECURITY.md) for the security review, local trust boundary, and replay-protection limitations.
 
+
+### 3D assets
+
+The fighters use the [Lee Perry-Smith head scan and color map](https://github.com/mrdoob/three.js/tree/r160/examples/models/gltf/LeePerrySmith) by Lee Perry-Smith / Infinite-Realities, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The renderer trims the scan at the collar, reshapes the face for each fighter and adds hair and accessories. Both assets are bundled locally.
 
 The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](vendor/three-LICENSE.txt). The browser smoke test `python tests/arena3d.py` requires Python Playwright and Chromium. It starts a temporary local game server and checks view switching, score synchronization, gift effects, round transitions and WebGL fallback.
