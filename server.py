@@ -12,7 +12,7 @@ from capture_window import launch_capture_window
 
 ROOT = Path(__file__).resolve().parent
 CATALOG = {g['id']: g for g in json.loads((ROOT / 'catalog.json').read_text(encoding='utf-8'))}
-PUBLIC_FILES = {'index.html', 'overlay.html', 'style.css', 'app.js', 'arena3d.mjs', 'boxer.mjs', 'stadium.mjs', 'assets/models/stands.bin', 'assets/models/head.glb', 'assets/models/skin.jpg', 'vendor/three.module.min.js', 'tikfinity.mjs',
+PUBLIC_FILES = {'index.html', 'overlay.html', 'style.css', 'app.js', 'arena3d.mjs', 'boxer.mjs', 'stadium.mjs', 'spectators.mjs', 'assets/models/stands.bin', 'assets/models/head.glb', 'assets/models/hands.jpg', 'assets/models/portraits.jpg', 'assets/models/wardrobe.jpg', 'vendor/three.module.min.js', 'tikfinity.mjs',
                 'gift-rules.mjs', 'security.mjs', 'match.mjs', 'catalog.json'} | {g['image'] for g in CATALOG.values()}
 MAX_BODY = 16384
 MAX_INTEGER = 9007199254740991

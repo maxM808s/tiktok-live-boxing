@@ -1,3 +1,5 @@
+import {spectators} from './spectators.mjs';
+import {clothMap} from './boxer.mjs';
 import * as T from './vendor/three.module.min.js';
 
 // Blender export. Per vertex: rest XYZ + cheering XYZ (signed 1/10000 m),
@@ -33,8 +35,22 @@ function readFans(){
 }
 
 export function stadium(scene,painted,mesh,mat){
- const fans=readFans(),batch=new Map(),dummy=new T.Object3D();
+ const extras=readFans(),near=spectators(),fans=[...extras,...near],batch=new Map(),dummy=new T.Object3D();
  const cube=new T.BoxGeometry(),tube=new T.CylinderGeometry(1,1,1,10);
+ // Bevelled vinyl pads, benches and steel sleeves share instanced geometry.
+ const cushion=new T.BoxGeometry(1,1,1,3,3,3);
+ const points=cushion.attributes.position,normal=new T.BufferAttribute(new Float32Array(points.count*3),3);
+ for(let i=0;i<points.count;i++){
+  const v=new T.Vector3().fromBufferAttribute(points,i);
+  // Keep a single quad across each flat face. Only the outer strip bends.
+  for(const axis of ['x','y','z'])if(Math.abs(v[axis])<.45)v[axis]=Math.sign(v[axis])*.365;
+  const core=v.clone().clampScalar(-.365,.365);
+  const n=v.sub(core).normalize();
+  core.addScaledVector(n,.135);
+  points.setXYZ(i,core.x,core.y,core.z);normal.setXYZ(i,n.x,n.y,n.z);
+ }
+ cushion.setAttribute('normal',normal);
+ const vinyl=new T.MeshStandardMaterial({roughness:.47});
  const metal=new T.MeshStandardMaterial({color:0xffffff,metalness:.38,roughness:.42});
  const matte=new T.MeshLambertMaterial(),led=new T.MeshBasicMaterial();
  const rings=[],signs=[];
@@ -51,6 +67,8 @@ export function stadium(scene,painted,mesh,mat){
    transformed.y+=.042*energy*abs(sin(t*.59))*smoothstep(.18,1.2,position.y);
   `);
  };
+ const audience=new T.MeshLambertMaterial({vertexColors:true,map:clothMap});
+ audience.onBeforeCompile=crowd.onBeforeCompile;
  let seed=8357;
  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
  function emit(geo,material,color){
@@ -70,7 +88,7 @@ export function stadium(scene,painted,mesh,mat){
   const at=(x,y,z)=>new T.Vector3(cos*x+sin*z,y,cos*z-sin*x);
   function box(x,y,z,w,h,d,color,material=matte){
    dummy.position.copy(at(x,y,z));dummy.rotation.set(0,angle,0);dummy.scale.set(w,h,d);
-   emit(cube,material,color);
+   emit(material===vinyl?cushion:cube,material,color);
   }
   function rod(a,b,r,color,material=metal){
    const start=at(...a),end=at(...b);
@@ -86,8 +104,9 @@ export function stadium(scene,painted,mesh,mat){
   box(-3.1,.815,-3.1,.21,1.39,.21,0x12203a);
   for(let i=0;i<4;i++){
    const y=.433+i*.285;
-   box(-3.065,y,-3.06,.275,.182,.27,team);
-   box(-3.058,y,-3.04,.28,.08,.271,dark);
+   box(-3.045,y,-3.045,.31,.222,.31,team,vinyl);
+   box(-3.043,y,-3.043,.317,.075,.317,dark,vinyl);
+   for(const h of [-.078,.078])box(-3.045,y+h,-3.045,.312,.009,.312,white,vinyl);
    for(const x of [-2.85,2.85])rod([x-.116,y,-3.07],[x+.116,y,-3.07],.031,team);
    const rope=mesh(new T.CylinderGeometry(.015,.015,6.1,10),mat(i===0?0xb2bed7:0xe8eaff),0,0,0);
    rope.position.copy(at(0,y,-3.07));rope.rotation.set(0,angle,Math.PI/2,'YXZ');
@@ -107,22 +126,27 @@ export function stadium(scene,painted,mesh,mat){
    for(let k=0;k<2;k++){
     box(0,y-.18+k*.22,z+.22-.44*k,1.06,.33,.44,dark);
     box(0,y-.017+k*.22,z+.448-.44*k,1.04,.024,.027,0x69cbff,led);
+    box(0,y-.053+k*.22,z+.445-.44*k,1.04,.038,.018,0x174b80,led);
    }
    for(let j=1;j*.77<span-.39;j++)for(const sign of [-1,1]){
     const x=sign*(.2+j*.77);
-    const tint=(side%2===0)===(sign<0)?0x134ab1:0xa21a39;
+    const tint=(side%2===0)===(sign<0)?0x143d92:0x891935;
     box(x,y-.011,z,.763,.12,.875,tint);
-    box(x,y+.223,z-.115,.729,.35,.475,tint);
-    box(x,y+.395,z-.116,.691,.054,.49,tint);
-    box(x,y+.571,z-.325,.691,.42,.085,tint);
-    if(random()<.36)continue;
-    const style=Math.floor(random()*fans.length);
-    const standing=[1,3,6].includes(style);
+    box(x,y+.202,z-.115,.71,.33,.445,tint);
+    box(x,y+.359,z-.115,.693,.014,.436,0x080e1e);
+    box(x,y+.395,z-.116,.685,.081,.49,tint,vinyl);
+    box(x,y+.571,z-.325,.677,.43,.104,tint,vinyl);
+    if(random()<(row===0?.36:.42))continue;
+    const detailed=row<3||random()<.36;
+    const pool=detailed?near:extras;
+    const style=Math.floor(random()*pool.length);
+    const fan=pool[style],standing=detailed?fan.standing:[1,3,6].includes(style);
     const scale=.87+random()*.107;
     dummy.position.copy(at(x,y+(standing?.055:.425-.39*scale),z+(standing?.284:-.086)));
     dummy.rotation.set(0,angle-Math.atan2(x,-z)*.74+(random()-.5)*.25,0);
     dummy.scale.set(scale*(.94+.14*random()),scale,scale);dummy.updateMatrix();
-    fans[style].people.push([dummy.matrix.clone(),random()*6.28,(style===4?2:4)+random()*4,.69+.29*random()]);
+    const tempo=fan.gesture==='clap'?6.2:fan.gesture==='wave'?3.4:2.2;
+    fan.people.push([dummy.matrix.clone(),random()*6.28,tempo+random()*3,(.54+.22*random())*(1-row*.061)]);
    }
   }
   // Entrance tunnel, rim lights, braced steel floodlight gantry and LED boards.
@@ -153,8 +177,9 @@ export function stadium(scene,painted,mesh,mat){
   items.forEach(([matrix,color],i)=>{objects.setMatrixAt(i,matrix);objects.setColorAt(i,new T.Color(color))});
   scene.add(objects);
  }
- for(const {geo,people} of fans){
-  const group=new T.InstancedMesh(geo,crowd,people.length);
+ for(const {geo,people,detailed} of fans){
+  if(!people.length)continue;
+  const group=new T.InstancedMesh(geo,detailed?audience:crowd,people.length);
   group.setColorAt(0,new T.Color());
   const rhythm=new T.InstancedBufferAttribute(new Float32Array(people.length*2),2);
   geo.setAttribute('rhythm',rhythm);
@@ -176,7 +201,7 @@ export function stadium(scene,painted,mesh,mat){
  let last;
  return (time,power,high,s,name,camera)=>{
   frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-  for(const {geo} of fans)geo.userData.renderVisible(frustum);
+  for(const {geo} of fans)geo.userData.renderVisible?.(frustum);
   clock.value=time%4096;energy.value=power;
   for(const obj of rings)obj.visible=high>.43;
   const key=JSON.stringify([s.language,s.blueName,s.redName,s.blueScore,s.redScore,s.round]);

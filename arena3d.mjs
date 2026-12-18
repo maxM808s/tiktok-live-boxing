@@ -21,9 +21,9 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
  scene.fog=new T.FogExp2(0x08102b,.026);
  scene.add(new T.HemisphereLight(0xfff9fa,0xaab9e9,1.64));
  function light(color,intensity,x,y,z){
-  const lamp=new T.DirectionalLight(color,intensity);lamp.position.set(x,y,z);scene.add(lamp);
+  const lamp=new T.DirectionalLight(color,intensity);lamp.position.set(x,y,z);scene.add(lamp);return lamp;
  }
- light(0xffede0,2.15,4,7,3);light(0x79caff,2.8,-3,3,-4);light(0xffadb6,.76,4,1,-3);
+ const key=light(0xffede0,2.03,4,7,3);light(0x79caff,2.8,-3,3,-4);light(0xffadb6,.76,4,1,-3);
  const cube=new T.BoxGeometry(),mats=new Map();
  function mat(color,lit=true){
   const key=color+':'+lit;
@@ -84,11 +84,25 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   };
  });
  const animateStands=stadium(scene,painted,mesh,mat);
+ // One tight shadow map for the fighters. Retain contact shadows in the
+ // dashboard but avoid a second shadow pass when both windows are open.
+ if(!preview){
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  key.castShadow=true;
+  key.shadow.mapSize.setScalar(software?512:1024);
+  Object.assign(key.shadow.camera,{left:-2.75,right:2.75,bottom:-2.75,top:2.75,near:3,far:14});
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.bias=-.0003;
+  const catcher=new T.ShadowMaterial({color:0x091532,opacity:.205,depthWrite:false});
+  const surface=decal(catcher,6.75,6.75,0,.01,0);
+  surface.receiveShadow=true;surface.renderOrder=1;
+ }
  const shadow=painted(128,128,c=>{
   const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#071335cd');g.addColorStop(.6,'#07133560');g.addColorStop(1,'#07133500');
   c.fillStyle=g;c.fillRect(0,0,128,128);
  });
- shadow.depthWrite=false;
+ shadow.depthWrite=false;shadow.opacity=.78;
  const fighters=[true,false].map(b=>({pose:buildBoxer(scene,b),mark:new T.Vector3(),shoes:[0,1].map(()=>decal(shadow,.56,.286,0,.017,0)),shade:decal(shadow,1.85,1.04,0,.014,0)}));
  const pulse=new T.PointLight(0xffffff,0,2);scene.add(pulse);
  let last=-Infinity,previousView,previousAction,pausedAt=0,phase;
@@ -118,11 +132,11 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    last=t;previousView=s.arenaView;previousAction=a?.id;
    scores[0](s.blueScore,fighterName('blue'),overhead);scores[1](s.redScore,fighterName('red'),overhead);
    const wave=Math.sin(time*.285);
-   const angle=(.07+.34*wave)*(1-high)+(.43+.135*wave)*high;
+   const angle=(.025+.405*wave)*(1-high)+(.43+.135*wave)*high;
    const zoom=auto?.21*Math.sin(elapsed*.64):0;
-   const distance=4.67+zoom+finish*1.57-(heavy?.11:.041)*hit;
+   const distance=4.28+zoom+finish*2.11-(heavy?.11:.041)*hit;
    const orbit=(distance*(1-high)+5.38*high)*(1-bird)+.085*bird;
-   const elevation=(2.03+.12*wave)*(1-high)+6.49*high+13.7*bird;
+   const elevation=(1.87+.16*wave)*(1-high)+6.49*high+13.7*bird;
    camera.position.set(Math.sin(angle)*orbit,elevation,Math.cos(angle)*orbit);
    camera.lookAt(0,(.955-.53*high)*(1-bird),0);
    camera.rotateZ(-.095*bird+.009*hit*(a?.side==='red'?1:-1));
@@ -220,7 +234,7 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
  function dispose(){
   const resources=new Set();
   scene.traverse(o=>{if(o.isSprite){resources.add(o.material);resources.add(o.material.map)}if(o.isMesh){resources.add(o.geometry);resources.add(o.material);if(o.material.map)resources.add(o.material.map);if(o.isInstancedMesh)o.dispose()}});
-  resources.forEach(obj=>obj.dispose());renderer.dispose();renderer.forceContextLoss();
+  key.shadow.dispose();resources.forEach(obj=>obj.dispose());renderer.dispose();renderer.forceContextLoss();
  }
  return {draw,dispose};
 }

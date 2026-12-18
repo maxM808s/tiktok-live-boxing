@@ -24,6 +24,13 @@ def check(browser, base):
     control = dashboard.locator('#arenaView')
     capture = browser.new_page()
     capture.on('pageerror', lambda error: errors.append(str(error)))
+    textures = set()
+    def inspect_asset(response):
+        if '/assets/models/' in response.url and response.ok:
+            textures.add(response.url.rsplit('/', 1)[-1])
+    capture.on('response', inspect_asset)
+    capture.on('console', lambda msg: errors.append(msg.text)
+               if 'THREE.WebGLProgram: Shader Error' in msg.text else None)
     capture.goto(base + '/overlay.html?capture=1')
     capture.wait_for_selector('canvas[data-renderer="2d"]')
     def command(**payload):
@@ -43,6 +50,7 @@ def check(browser, base):
     control.select_option('3d')
     for view in (capture, preview):
         view.wait_for_selector('canvas[data-renderer="3d"][data-phase="running"]')
+    assert {'wardrobe.jpg', 'hands.jpg', 'portraits.jpg', 'stands.bin', 'head.glb'} <= textures
     assert command(type='gift', giftId='5269', count=10)['blueHp'] == 490
     healed = command(type='gift', giftId='6064', count=2)
     assert healed['blueHp'] == 492 and healed['endsAt'] == started['endsAt']
