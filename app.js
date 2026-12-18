@@ -1,4 +1,4 @@
-import {matchDefaults,startMatch,resetMatch,settleRound,pauseMatch,tickMatch,healthWinner} from "./match.mjs";
+import {roundSeconds,clockText,matchDefaults,startMatch,resetMatch,settleRound,pauseMatch,tickMatch,healthWinner} from "./match.mjs";
 import {createTikFinityAdapter} from "./tikfinity.mjs";
 import {createGiftRules,giftDefaults} from "./gift-rules.mjs";
 import {createStateValidator,safePortraitURL,safeSocketURL,MAX_STATE_BYTES} from "./security.mjs";
@@ -50,7 +50,7 @@ function fighterName(side){const name=state[side+"Name"];return state.language==
 function log(message){const el=$("log");if(!el)return;const row=document.createElement("div");row.dir="auto";row.textContent=new Date().toLocaleTimeString(state.language==="he"?"he-IL":"en-US")+" "+message;el.prepend(row);while(el.children.length>60)el.lastChild.remove()}
 function action(side,power,type="gift",details={}){
  if(!["blue","red"].includes(side)||!["gift","heal"].includes(type)||!Number.isSafeInteger(power)||power<1||state.phase!=="running")return;
- if(Date.now()>=state.endsAt){finish();return}
+ if(state.mode!=="untimed"&&Date.now()>=state.endsAt){finish();return}
  const healing=type==="heal",target=(healing?side:side==="blue"?"red":"blue")+"Hp";
  const hp=clamp(state[target]+(healing?power:-power),0,state.maxHp),amount=Math.abs(hp-state[target]);
  const patch={[target]:hp,[side+"Coins"]:Math.min(Number.MAX_SAFE_INTEGER,state[side+"Coins"]+power),action:{side,type,power,amount,giftId:details.giftId||"",name:details.name||"",at:Date.now(),id:crypto.randomUUID()}};
@@ -68,9 +68,10 @@ function start(){const patch=startMatch(state);if(!patch)return;commit(patch,{ty
 function reset(){commit(resetMatch(state),{type:"reset"});log(state.language==="he"?"המשחק והניקוד אופסו":"Match and scores reset")}
 function finish(){const patch=settleRound(state,healthWinner(state));if(!patch)return;commit(patch);log(state.language==="he"?"הסיבוב הסתיים: "+({blue:state.blueName,red:state.redName,draw:"תיקו"}[patch.winner]):"Round finished: "+patch.winner)}
 function pause(){const patch=pauseMatch(state);if(patch){commit(patch,{type:"pause"});log(state.language==="he"?(patch.phase==="finished"?"המשחק הסתיים":"המשחק הושהה"):(patch.phase==="finished"?"Match finished":"Match paused"))}}
-function modeName(mode){return (state.language==="he"?{single:"סיבוב בודד",endless:"סיבובים אינסופיים",best3:"הטוב מ־3",best5:"הטוב מ־5"}:{single:"Single round",endless:"Endless rounds",best3:"Best of 3",best5:"Best of 5"})[mode]}
+function modeName(mode){return (state.language==="he"?{single:"סיבוב בודד",endless:"סיבובים אינסופיים על זמן",untimed:"ללא הגבלת זמן",best3:"הטוב מ־3",best5:"הטוב מ־5"}:{single:"Single round",endless:"Endless timed rounds",untimed:"Endless · No timer",best3:"Best of 3",best5:"Best of 5"})[mode]}
 function renderControls(){if(!$("save"))return;$("arenaView").value=state.arenaView;
 $("streamFormat").value=state.streamFormat;
+$("durationField").hidden=$("duration").disabled=state.mode==="untimed";
 $("formatTag").textContent=state.streamFormat==="landscape"?"16:9":"9:16";
 localize();refreshStats();refreshGiftControls();document.querySelectorAll("[data-test-gift]").forEach(b=>b.disabled=state.phase!=="running");$("start").disabled=["running","intermission"].includes(state.phase);$("pause").disabled=!["running","intermission"].includes(state.phase);$("maxHp").disabled=$("matchMode").disabled=["running","intermission","paused"].includes(state.phase);
 $("start").querySelector("span").textContent=state.language==="he"?(state.phase==="paused"?"המשך משחק":state.phase==="finished"?"משחק חדש":"התחלת משחק"):(state.phase==="paused"?"Resume match":state.phase==="finished"?"New match":"Start match");const status=$("status");if(status&&!status.dataset.connected)status.textContent=state.language==="he"?"מצב הדגמה · אין חיבור לשידור חי":"Demo mode · no live connection"}
@@ -82,7 +83,7 @@ window.addEventListener("message",e=>{
 });
 $("save").onclick=()=>{const patch={...giftRules.validate(giftDraft),giftInfoPosition:$("giftInfoPosition").value};for(const f of ["language","blueName","redName","blueImage","redImage"])patch[f]=$(f).value.trim();if(!safePortraitURL(patch.blueImage)||!safePortraitURL(patch.redImage)){log(state.language==="he"?"יש להזין כתובת תמונה תקינה מסוג HTTP(S), ללא פרטי כניסה":"Use valid HTTP(S) portrait URLs without embedded credentials");return}if(!$("maxHp").reportValidity())return;
 if(!$("maxHp").disabled)patch.maxHp=$("maxHp").valueAsNumber;
-patch.duration=clamp(Math.round(Number($("duration").value)||60),15,300);patch.blueName=patch.blueName||"BIBI";patch.redName=patch.redName||"EISENKOT";if(["ready","finished"].includes(state.phase)){patch.remaining=patch.duration;patch.remainingMs=patch.duration*1000;const mode=$("matchMode").value;if(mode!==state.mode||patch.maxHp!==state.maxHp)Object.assign(patch,resetMatch({...state,...patch,mode}))}$("duration").value=patch.duration;$("blueName").value=patch.blueName;$("redName").value=patch.redName;commit(patch);log(state.language==="he"?"ההגדרות נשמרו":"Settings saved")};
+patch.duration=clamp(Math.round(Number($("duration").value)||60),15,300);patch.blueName=patch.blueName||"BIBI";patch.redName=patch.redName||"EISENKOT";if(["ready","finished"].includes(state.phase)){patch.remaining=state.mode==="untimed"?0:patch.duration;patch.remainingMs=patch.remaining*1000;const mode=$("matchMode").value;if(mode!==state.mode||patch.maxHp!==state.maxHp)Object.assign(patch,resetMatch({...state,...patch,mode}))}$("duration").value=patch.duration;$("blueName").value=patch.blueName;$("redName").value=patch.redName;commit(patch);log(state.language==="he"?"ההגדרות נשמרו":"Settings saved")};
 $("start").onclick=start;$("reset").onclick=reset;$("pause").onclick=pause;
 $("matchMode").onchange=()=>{if(!["ready","finished"].includes(state.phase)){$("matchMode").value=state.mode;return}commit(resetMatch({...state,mode:$("matchMode").value}));log(state.language==="he"?"מצב המשחק נשמר":"Game mode applied")};
 document.querySelectorAll("[data-test-gift]").forEach(b=>b.onclick=()=>{
@@ -149,7 +150,7 @@ $("openCapture").onclick=async event=>{
  else log(state.language==="he"?"הדפדפן חסם את החלון. אפשרו חלונות קופצים לאתר המקומי":"Allow popups for this local site to open the separate capture window");
 };
 $("copyOverlay").onclick=async()=>{const url=new URL("./overlay.html",location.href).href;try{await navigator.clipboard.writeText(url);$("copyOverlay").querySelector("span").textContent=state.language==="he"?"✓ הועתק":"✓ Copied";setTimeout(()=>localize(),1800)}catch{window.prompt("Copy overlay URL:",url)}};
-function stats(){const remaining=state.phase==="running"?Math.max(0,Math.ceil((state.endsAt-Date.now())/1000)):state.phase==="intermission"?Math.max(0,Math.ceil((state.nextRoundAt-Date.now())/1000)):state.remaining;$("matchStatus").textContent=state.language==="he"?({ready:"מוכן",running:"מתנהל",intermission:"בין סיבובים",paused:"מושהה",finished:"הסתיים"}[state.phase]||state.phase):state.phase.toUpperCase();$("timeStat").textContent=remaining+(state.language==="he"?" שנ׳":"s");$("blueStat").textContent=state.blueHp+" / "+state.maxHp;$("redStat").textContent=state.redHp+" / "+state.maxHp;$("roundStat").textContent=(state.language==="he"?"סיבוב ":"Round ")+state.round;$("modeStat").textContent=modeName(state.mode);$("blueScore").textContent=state.blueScore;$("redScore").textContent=state.redScore;$("blueScoreName").textContent=fighterName("blue");$("redScoreName").textContent=fighterName("red");$("blueCoinsStat").textContent=(state.language==="he"?"מטבעות לכחול: ":"Blue gift coins: ")+state.blueCoins;$("redCoinsStat").textContent=(state.language==="he"?"מטבעות לאדום: ":"Red gift coins: ")+state.redCoins}
+function stats(){const remaining=roundSeconds(state);$("matchStatus").textContent=state.language==="he"?({ready:"מוכן",running:"מתנהל",intermission:"בין סיבובים",paused:"מושהה",finished:"הסתיים"}[state.phase]||state.phase):state.phase.toUpperCase();$("timeStat").textContent=remaining===null?"∞":remaining+(state.language==="he"?" שנ׳":"s");$("blueStat").textContent=state.blueHp+" / "+state.maxHp;$("redStat").textContent=state.redHp+" / "+state.maxHp;$("roundStat").textContent=(state.language==="he"?"סיבוב ":"Round ")+state.round;$("modeStat").textContent=modeName(state.mode);$("blueScore").textContent=state.blueScore;$("redScore").textContent=state.redScore;$("blueScoreName").textContent=fighterName("blue");$("redScoreName").textContent=fighterName("red");$("blueCoinsStat").textContent=(state.language==="he"?"מטבעות לכחול: ":"Blue gift coins: ")+state.blueCoins;$("redCoinsStat").textContent=(state.language==="he"?"מטבעות לאדום: ":"Red gift coins: ")+state.redCoins}
 refreshStats=stats;setInterval(stats,150);stats();
 }
 
@@ -160,7 +161,7 @@ document.querySelectorAll("[data-tab-en]").forEach(el=>el.textContent=hebrew?el.
 document.documentElement.dataset.format=state.streamFormat;
 document.documentElement.lang=hebrew?"he":"en";
 document.documentElement.dir=hebrew?"rtl":"ltr";
-const arena=$("arena");if(arena){arena.setAttribute("aria-label",state.blueName+": "+state.blueHp+" · "+state.redName+": "+state.redHp);arena.dataset.maxHp=state.maxHp;arena.dataset.giftInfoPosition=state.giftInfoPosition;arena.dataset.round=state.round;arena.dataset.blueScore=state.blueScore;arena.dataset.redScore=state.redScore;arena.dataset.phase=state.phase;arena.dataset.winner=state.winner||"";arena.dataset.clock=serverClock?"server":"browser";arena.setAttribute("aria-description",hebrew?"תוויות אגרוף וריפוי "+(state.giftInfoPosition==="aboveNames"?"מעל שמות המתמודדים":"מתחת לשמות המתמודדים"):"Punch and healing gifts "+(state.giftInfoPosition==="aboveNames"?"above fighter names":"below fighter names"))}
+const arena=$("arena");if(arena){arena.setAttribute("aria-label",state.blueName+": "+state.blueHp+" · "+state.redName+": "+state.redHp);arena.dataset.mode=state.mode;arena.dataset.maxHp=state.maxHp;arena.dataset.giftInfoPosition=state.giftInfoPosition;arena.dataset.round=state.round;arena.dataset.blueScore=state.blueScore;arena.dataset.redScore=state.redScore;arena.dataset.phase=state.phase;arena.dataset.winner=state.winner||"";arena.dataset.clock=serverClock?"server":"browser";arena.setAttribute("aria-description",hebrew?"תוויות אגרוף וריפוי "+(state.giftInfoPosition==="aboveNames"?"מעל שמות המתמודדים":"מתחת לשמות המתמודדים"):"Punch and healing gifts "+(state.giftInfoPosition==="aboveNames"?"above fighter names":"below fighter names"))}
 document.querySelectorAll("[data-i18n]").forEach(el=>{const key=el.dataset.i18n;if(!(key in originalLabels))originalLabels[key]=el.textContent;const n=Number(key.slice(1))-1;el.textContent=hebrew?(translationsHe[n]||originalLabels[key]):originalLabels[key]});
 const status=$("status");if(status&&!status.dataset.connected)status.textContent=hebrew?"מצב הדגמה · אין חיבור לשידור חי":"Demo mode · no live connection";refreshBridge();
 }
@@ -379,12 +380,10 @@ function scoreboard(){
  grad.addColorStop(0,"#17243b");grad.addColorStop(1,"#091120");
  box(start,9,boardW,boardH,"#43516c",8);box(start+1,10,boardW-2,boardH-2,grad,7);
  if(wide){
-  const countdown=state.phase==="intermission";
-  const deadline=countdown?state.nextRoundAt:state.endsAt;
-  const secs=countdown||state.phase==="running"?Math.max(0,Math.ceil((deadline-Date.now())/1000)):state.remaining;
+  const secs=roundSeconds(state);
   box(424,10,112,92,"#080f1f");
   text((he?"סיבוב ":"ROUND ")+state.round,480,40,14,"#b6c9e5","center",100);
-  text(Math.floor(secs/60)+":"+String(secs%60).padStart(2,"0"),480,76,30,"#fff","center",100);
+  text(clockText(secs),480,76,30,"#fff","center",100);
  }else box(269,13,2,134,"#33435e");
  for(const [i,side] of ["blue","red"].entries()){
   const x=wide?94+i*442:9+i*263,hp=state[side+"Hp"],ratio=hp/state.maxHp;
@@ -483,11 +482,12 @@ for(let x=left;x<right;x+=54)line([[x,754],[x+25,818]],"#b9c9dc44",2);
 if(!wide){
 scoreboard();
 txt((state.language==="he"?"סיבוב ":"ROUND ")+state.round,270,195,18,"#c6d7f1");
-const rem=state.phase==="running"?Math.max(0,Math.ceil((state.endsAt-Date.now())/1000)):state.phase==="intermission"?Math.max(0,Math.ceil((state.nextRoundAt-Date.now())/1000)):state.remaining;
+const rem=roundSeconds(state);
+const clockLabel=rem===null?"∞":String(rem).padStart(2,"0");
 const clockY=210;
 box(204,clockY,132,62,"#070d1e",17);
-if(["intermission","paused"].includes(state.phase)){txt(state.language==="he"?(state.phase==="paused"?"מושהה":"סיבוב הבא"):(state.phase==="paused"?"PAUSED":"NEXT ROUND"),270,clockY+17,12,"#bbcee8");txt(String(rem).padStart(2,"0"),270,clockY+49,30,"#ffe4a1")}
-else txt(String(rem).padStart(2,"0"),270,clockY+44,38,"#ffe4a1");
+if(["intermission","paused"].includes(state.phase)){txt(state.language==="he"?(state.phase==="paused"?"מושהה":"סיבוב הבא"):(state.phase==="paused"?"PAUSED":"NEXT ROUND"),270,clockY+17,12,"#bbcee8");txt(clockLabel,270,clockY+49,30,"#ffe4a1")}
+else txt(clockLabel,270,clockY+44,38,"#ffe4a1");
 }
 fighter(165,590,"blue",t);fighter(377,590,"red",t);
 if(state.action&&Date.now()-state.action.at<660){const a=state.action,age=Date.now()-a.at;

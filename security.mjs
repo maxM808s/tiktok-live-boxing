@@ -35,7 +35,8 @@ export function createStateValidator(defaults,giftRules){
    if(!integer(out[side+'Hp'],0,maximum)||!integer(out[side+'Coins'],0,Number.MAX_SAFE_INTEGER)||out[side+'Votes']!==0)throw Error('Invalid fighter numbers');
   }
   if(!integer(out.duration,15,300)||!integer(out.remaining,0,300)||!integer(out.revision,0,now+60000)||!integer(out.startedAt,0,now+60000)||!integer(out.endsAt,0,now+360000))throw Error('Invalid match numbers');
-  if(out.phase==='running'&&(!out.startedAt||!out.endsAt))throw Error('Missing deadline');
+  if(out.mode==='untimed'&&out.endsAt)throw Error('Unexpected deadline');
+  if(out.phase==='running'&&(!out.startedAt||(out.mode!=='untimed'&&!out.endsAt)))throw Error('Invalid round timing');
   Object.assign(out,giftRules.validate(out));
   if(out.action!==null){
    const a=out.action;

@@ -1,3 +1,4 @@
+import {clockText,roundSeconds} from './match.mjs';
 import {stadium} from './stadium.mjs';
 import * as T from './vendor/three.module.min.js';
 import {buildBoxer} from './boxer.mjs';
@@ -213,11 +214,10 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    if(hp)box(x,top,w*hp/s.maxHp,h,hp<=s.maxHp*.2?'#ff6c69':mint,h/2);
   }
   scoreboard();
-  const remaining=s.phase==='running'?Math.max(0,Math.ceil((s.endsAt-now)/1000)):s.remaining;
   const countdown=s.phase==='intermission';
-  const counter=countdown?Math.max(0,Math.ceil((s.nextRoundAt-now)/1000)):remaining;
+  const counter=roundSeconds(s,now);
   if(!landscape){
-  const timer=Math.floor(counter/60)+':'+String(counter%60).padStart(2,'0');
+  const timer=clockText(counter);
   text((he?'סיבוב ':'ROUND ')+s.round,257,183,16,'#c1d4ef','right',162);
   box(269,166,2,21,'#4c627f');
   text(timer,283,185,22,'#fff','left');

@@ -45,12 +45,13 @@ The 3D arena features suited fighters with a high guard. Floating labels show th
 
 ## Game modes
 
-Rounds last 15–300 seconds and end at the deadline or a knockout. The fighter with more health at the deadline wins; equal health is a tie. Each win adds one point. Ties add no points.
+Timed rounds last 15–300 seconds and end at the deadline or a knockout. The fighter with more health at the deadline wins; equal health is a tie. Each win adds one point. Ties add no points.
 
 | Mode | Behavior |
 | --- | --- |
 | Single timed round | The result remains visible until a new match starts. |
 | Endless timed rounds | After every win or tie, the result appears for three seconds, then a fresh round starts automatically. |
+| Endless rounds · No time limit | The clock shows ∞. Only a knockout ends the round. The winner earns a point and the next round starts three seconds later. |
 | Best of 3 | First to two wins becomes champion. Tied rounds continue the series. |
 | Best of 5 | First to three wins becomes champion. Tied rounds continue the series. |
 
@@ -139,4 +140,4 @@ The fighters use the [Lee Perry-Smith head scan and color map](https://github.co
 
 The front rows use six faces in sixteen pose and clothing combinations from `spectators.mjs`. Meshy generated the reference images for the fitted leather shoes (`oxford.jpg`) and four of the spectator faces (`supporters.jpg`). The 3D shoe geometry, spectator poses and clothing movement are built locally in JavaScript. The seven lighter background models in `assets/models/stands.bin` include reduced versions of the same credited scan with baked colors. The Blender source script generates seated, standing and cheering poses. To rebuild them from the repository root, run `blender -b --factory-startup --python-exit-code 1 -P tools/build_crowd.py` with Blender 4.3. The game loads the exported meshes directly.
 
-The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](vendor/three-LICENSE.txt). The browser smoke test `python tests/arena3d.py` requires Python Playwright and Chromium. It starts a temporary local game server and checks view switching, score synchronization, gift effects, round transitions and WebGL fallback.
+The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](vendor/three-LICENSE.txt). The browser tests `python tests/untimed.py` and `python tests/arena3d.py` require Python Playwright and Chromium. They start temporary local game servers and check untimed knockouts, view switching, score synchronization, gift effects, round transitions and WebGL fallback.

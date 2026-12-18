@@ -1,7 +1,26 @@
 import assert from 'node:assert/strict';
-import {matchDefaults,ROUND_BREAK_MS,startMatch,resetMatch,settleRound,pauseMatch,tickMatch,healthWinner} from '../match.mjs';
+import {clockText,roundSeconds,matchDefaults,ROUND_BREAK_MS,startMatch,resetMatch,settleRound,pauseMatch,tickMatch,healthWinner} from '../match.mjs';
 const initial=mode=>({...matchDefaults(),mode,phase:'ready',duration:15,remaining:15,blueHp:100,redHp:100,winner:null,action:null,startedAt:0,endsAt:0});
 const patch=(s,p)=>({...s,...p});
+// An untimed round has no clock even after reloading or resuming.
+let ko=initial('untimed');
+ko=patch(ko,startMatch(ko,1000));
+ko.redHp=60;
+assert.equal(ko.endsAt,0);
+assert.equal(clockText(roundSeconds(ko,900000)),'∞');
+assert.equal(tickMatch(ko,900000),null);
+ko=patch(ko,pauseMatch(ko,900000));
+assert.equal(ko.winner,null);
+ko=patch(ko,startMatch(ko,910000));
+assert.equal(ko.redHp,60);
+assert.equal(ko.endsAt,0);
+ko.redHp=0;
+ko=patch(ko,settleRound(ko,'blue',911000));
+assert.equal(ko.blueScore,1);
+assert.equal(clockText(roundSeconds(ko,911000)),'0:03');
+ko=patch(ko,tickMatch(ko,ko.nextRoundAt));
+assert.deepEqual([ko.phase,ko.round,ko.blueScore,ko.redHp,ko.endsAt],['running',2,1,100,0]);
+assert.equal(tickMatch(ko,9999999),null);
 const big={...initial('endless'),maxHp:500};
 const running=patch(big,startMatch(big,1000));
 assert.equal(running.redHp,500);

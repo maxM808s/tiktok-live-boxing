@@ -28,6 +28,36 @@ def ready(mode='endless'):
 
 
 class ClockTests(unittest.TestCase):
+    def test_untimed_rounds(self):
+        state = server_module.validate_state(ready('untimed'))
+        now = int(time.time()*1000)
+
+        def apply(kind, **fields):
+            nonlocal state
+            state = server_module.validate_state(command(state, dict(type=kind, **fields), now, server_module.CATALOG))
+
+        apply('start')
+        self.assertEqual(state['endsAt'], 0)
+        with self.assertRaises(ValueError):
+            server_module.validate_state(dict(state, endsAt=now+1000))
+        with self.assertRaises(ValueError):
+            server_module.validate_state(dict(state, mode='endless'))
+        apply('gift', giftId='5655', count=40)
+        self.assertIsNone(clock_tick(state, now+86400000))
+        apply('pause')
+        apply('start')
+        self.assertEqual((state['endsAt'], state['redHp']), (0, 60))
+        for score in range(1, 5):
+            apply('gift', giftId='5655', count=100)
+            self.assertEqual((state['phase'], state['winner'], state['blueScore']), ('intermission', 'blue', score))
+            now = state['nextRoundAt']
+            state = server_module.validate_state(clock_tick(state, now))
+            self.assertEqual((state['round'], state['redHp'], state['endsAt']), (score+1, 100, 0))
+        apply('reset')
+        apply('settings', patch={'mode':'endless'})
+        apply('start')
+        self.assertEqual(state['endsAt'], now+15000)
+
     def test_stream_formats(self):
         state = server_module.validate_state(ready())
         self.assertEqual(state['streamFormat'], 'portrait')

@@ -3,6 +3,7 @@ import copy
 import uuid
 
 BREAK_MS = 3000
+ENDLESS_MODES = ('endless', 'untimed')
 MAX_INTEGER = 9007199254740991
 SETTINGS = {'maxHp', 'arenaView', 'streamFormat', 'mode', 'language', 'blueName', 'redName', 'blueImage', 'redImage', 'duration',
             'giftInfoPosition', 'blueAttackGifts', 'redAttackGifts', 'blueHealGift', 'redHealGift'}
@@ -12,21 +13,28 @@ def target(mode):
     return {'single': 1, 'best3': 2, 'best5': 3}.get(mode, float('inf'))
 
 
+def round_seconds(state):
+    # Preserve the last timed setting while playing without a deadline.
+    return 0 if state['mode'] == 'untimed' else state['duration']
+
+
 def fresh_round(state, now, new_match=False):
+    seconds = round_seconds(state)
     state.update(phase='running', round=1 if new_match else state['round'] + 1,
                  blueHp=state.get('maxHp', 100), redHp=state.get('maxHp', 100), blueVotes=0, redVotes=0, blueCoins=0, redCoins=0,
-                 winner=None, seriesWinner=None, action=None, remaining=state['duration'],
-                 remainingMs=state['duration'] * 1000, startedAt=now,
-                 endsAt=now + state['duration'] * 1000, nextRoundAt=0)
+                 winner=None, seriesWinner=None, action=None, remaining=seconds,
+                 remainingMs=seconds * 1000, startedAt=now,
+                 endsAt=now + seconds * 1000 if seconds else 0, nextRoundAt=0)
     if new_match:
         state.update(blueScore=0, redScore=0)
 
 
 def reset_match(state):
+    seconds = round_seconds(state)
     state.update(phase='ready', round=1, blueScore=0, redScore=0, blueHp=state.get('maxHp', 100), redHp=state.get('maxHp', 100),
                  blueVotes=0, redVotes=0, blueCoins=0, redCoins=0, winner=None,
-                 seriesWinner=None, action=None, remaining=state['duration'],
-                 remainingMs=state['duration'] * 1000, startedAt=0, endsAt=0, nextRoundAt=0)
+                 seriesWinner=None, action=None, remaining=seconds,
+                 remainingMs=seconds * 1000, startedAt=0, endsAt=0, nextRoundAt=0)
 
 
 def settle(state, winner, now):
@@ -35,7 +43,7 @@ def settle(state, winner, now):
     if winner != 'draw':
         state[winner + 'Score'] += 1
     champion = 'blue' if state['blueScore'] >= target(state['mode']) else 'red' if state['redScore'] >= target(state['mode']) else None
-    continuing = state['mode'] == 'endless' or state['mode'] in ('best3', 'best5') and not champion
+    continuing = state['mode'] in ENDLESS_MODES or state['mode'] in ('best3', 'best5') and not champion
     remaining_ms = max(0, state['endsAt'] - now)
     state.update(phase='intermission' if continuing else 'finished', winner=winner,
                  seriesWinner=champion, remaining=(remaining_ms + 999) // 1000,
@@ -46,12 +54,12 @@ def clock_tick(value, now):
     if value is None:
         return None
     state = copy.deepcopy(value)
-    if state['phase'] == 'running' and now >= state['endsAt']:
+    if state['phase'] == 'running' and state['mode'] != 'untimed' and now >= state['endsAt']:
         winner = 'draw' if state['blueHp'] == state['redHp'] else 'blue' if state['blueHp'] > state['redHp'] else 'red'
         settle(state, winner, now)
     elif state['phase'] == 'intermission' and now >= state['nextRoundAt']:
         fresh_round(state, now)
-    elif state['mode'] == 'endless' and state['phase'] == 'finished':
+    elif state['mode'] in ENDLESS_MODES and state['phase'] == 'finished':
         # Recover a previously stuck result without awarding the same point again.
         state.update(phase='intermission', seriesWinner=None, endsAt=0, nextRoundAt=now + BREAK_MS)
     else:
@@ -70,7 +78,7 @@ def command(value, data, now, catalog):
             if state['winner']:
                 fresh_round(state, now)
             else:
-                state.update(phase='running', endsAt=now + state['remainingMs'], action=None)
+                state.update(phase='running', endsAt=0 if state['mode'] == 'untimed' else now + state['remainingMs'], action=None)
         elif state['phase'] in ('ready', 'finished'):
             fresh_round(state, now, new_match=True)
     elif kind == 'reset':
@@ -95,7 +103,8 @@ def command(value, data, now, catalog):
         if changed or state['mode'] != old_mode:
             reset_match(state)
         elif state['phase'] in ('ready', 'finished'):
-            state.update(remaining=state['duration'], remainingMs=state['duration'] * 1000)
+            seconds = round_seconds(state)
+            state.update(remaining=seconds, remainingMs=seconds * 1000)
     elif kind == 'gift':
         gift_id, count = data.get('giftId'), data.get('count', 1)
         if not isinstance(gift_id, str) or type(count) is not int or not 1 <= count <= 100000:

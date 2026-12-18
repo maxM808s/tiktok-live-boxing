@@ -7,7 +7,7 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
-from match_server import clock_tick, command
+from match_server import ENDLESS_MODES, clock_tick, command
 from capture_window import launch_capture_window
 
 ROOT = Path(__file__).resolve().parent
@@ -72,7 +72,7 @@ def validate_state(value):
         raise ValueError('Invalid winner')
     for key, default in {'mode': 'single', 'round': 1, 'blueScore': 0, 'redScore': 0, 'remainingMs': 60000, 'nextRoundAt': 0, 'seriesWinner': None}.items():
         out[key] = value.get(key, default)
-    if out['mode'] not in ('single', 'endless', 'best3', 'best5') or not number(out['round'], 1, MAX_INTEGER) or not number(out['blueScore'], 0, MAX_INTEGER) or not number(out['redScore'], 0, MAX_INTEGER) or not number(out['remainingMs'], 0, 300000) or not number(out['nextRoundAt'], 0, now + 60000) or out['seriesWinner'] not in (None, 'blue', 'red'):
+    if out['mode'] not in ('single', *ENDLESS_MODES, 'best3', 'best5') or not number(out['round'], 1, MAX_INTEGER) or not number(out['blueScore'], 0, MAX_INTEGER) or not number(out['redScore'], 0, MAX_INTEGER) or not number(out['remainingMs'], 0, 300000) or not number(out['nextRoundAt'], 0, now + 60000) or out['seriesWinner'] not in (None, 'blue', 'red'):
         raise ValueError('Invalid match mode state')
     if out['blueScore'] + out['redScore'] > out['round'] - (0 if out['winner'] else 1):
         raise ValueError('Invalid round score')
@@ -100,8 +100,10 @@ def validate_state(value):
                            ('startedAt', 0, now + 60000), ('endsAt', 0, now + 360000)]:
         if not number(out[key], low, high):
             raise ValueError('Invalid match number')
-    if out['phase'] == 'running' and (not out['startedAt'] or not out['endsAt']):
-        raise ValueError('Missing deadline')
+    if out['mode'] == 'untimed' and out['endsAt']:
+        raise ValueError('Unexpected deadline')
+    if out['phase'] == 'running' and (not out['startedAt'] or (out['mode'] != 'untimed' and not out['endsAt'])):
+        raise ValueError('Invalid round timing')
     action = out['action']
     if action is not None:
         if not isinstance(action, dict) or action.get('side') not in ('blue', 'red') or action.get('type') not in ('gift', 'heal'):
