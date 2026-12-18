@@ -1,6 +1,6 @@
 # 🥊 TikTok LIVE Boxing Arena
 
-A browser-based boxing game for TikTok LIVE with 2D and 3D arena views, customizable fighters, a Hebrew/English control dashboard, and a vertical 9:16 overlay for LIVE Studio. Viewers support a fighter through assigned gifts that damage the opponent or heal their fighter.
+A browser-based boxing game for TikTok LIVE with 2D and 3D arena views, customizable fighters, a Hebrew/English control dashboard, and a vertical 9:16 or widescreen 16:9 overlay. Viewers support a fighter through assigned gifts that damage the opponent or heal their fighter.
 
 TikFinity event handling has been tested with simulated events. Actual TikFinity LIVE gift delivery and Windows LIVE Studio capture still need verification on the streaming computer.
 
@@ -15,6 +15,19 @@ Requirements: Python 3, a modern browser, and TikFinity Desktop for live gift ev
 5. Keep the server and one dashboard open while streaming. The dashboard receives TikFinity gifts; the server manages round timing and synchronizes the overlay.
 
 On other systems, run `python server.py` from the project folder and open the dashboard URL above. When updating, close the old server before starting the launcher again.
+
+## Stream format
+
+Choose **Stream format** above the live preview. The dashboard, separate game window and browser source switch together. Changing the format during a round preserves the timer, health, scores and gifts.
+
+| Format | Capture size | Aspect ratio |
+| --- | --- | --- |
+| TikTok (default) | 1080 × 1920 | 9:16 |
+| YouTube | 1920 × 1080 | 16:9 |
+
+For YouTube, set the OBS canvas, output and browser source to **1920 × 1080**. Use `http://127.0.0.1:8766/overlay.html` as the source URL or capture the separate game window. The dashboard preview uses a smaller canvas. A window with a different aspect ratio may show space around the game.
+
+The YouTube option changes the video layout only. Viewer gifts still come from TikFinity. Broadcasting and YouTube chat are outside the game.
 
 ## Arena views
 
@@ -81,7 +94,7 @@ Use one dashboard as the live controller. Keep its browser storage available and
 
 ## Capture in TikTok LIVE Studio
 
-Set up a **1080×1920** scene and choose either capture method:
+Select **TikTok** in **Stream format**, set up a **1080×1920** scene and choose either capture method.
 
 - **Separate window:** press **Open separate game window**. On Windows, an installed Edge or Chrome browser opens the overlay in a dedicated app window. Select **Boxing Arena — Game Capture** in LIVE Studio Window Capture. Press **F** or the auto-hiding fullscreen button to toggle fullscreen. If the app browser is unavailable, allow the fallback popup.
 - **Browser source:** if supported by the installed LIVE Studio version, use `http://127.0.0.1:8766/overlay.html` and fit the 9:16 overlay to the scene.

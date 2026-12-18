@@ -28,6 +28,20 @@ def ready(mode='endless'):
 
 
 class ClockTests(unittest.TestCase):
+    def test_stream_formats(self):
+        state = server_module.validate_state(ready())
+        self.assertEqual(state['streamFormat'], 'portrait')
+        state = command(state, {'type':'start'}, 1000, server_module.CATALOG)
+        for name in ('landscape', 'portrait'):
+            patch = {'type':'settings', 'patch':{'streamFormat': name}}
+            changed = server_module.validate_state(command(state, patch, 2000, server_module.CATALOG))
+            self.assertEqual(changed['streamFormat'], name)
+            self.assertEqual(changed['endsAt'], state['endsAt'])
+            state = changed
+        for value in ('unknown', True, [], 1080):
+            with self.assertRaises(ValueError):
+                server_module.validate_state(dict(state, streamFormat=value))
+
     def test_health_settings(self):
         state = server_module.validate_state(ready())
         self.assertEqual(state['maxHp'], 100)

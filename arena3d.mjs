@@ -14,8 +14,18 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
  const context=renderer.getContext();
  const info=context.getExtension('WEBGL_debug_renderer_info');
  const software=info&&/swiftshader|llvmpipe|software/i.test(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
- const scale=software ? (preview ? .5 : 1) : (preview ? .8 : 1.6);
- renderer.setSize(540*scale,756*scale,false);
+ const scale=software ? (preview ? .45 : 1) : (preview ? .8 : 1.6);
+ const interval=software?(preview?100:1000/30):(preview?50:1000/60);
+ let pendingFrame=null;
+ let landscape,frameW,frameH,frameY;
+ function resize(wide){
+  landscape=wide;
+  frameW=wide?960:540;frameH=wide?540:756;frameY=wide?0:163;
+  renderer.setSize(frameW*scale,frameH*scale,false);
+  // Keep the action centred below the broadcast strip, without stretching
+  // the original image or zooming in on the centre of the portrait feed.
+  camera.setViewOffset(frameW,frameH,0,wide?-46:0,frameW,frameH);
+ }
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(41,540/756,.06,46);
  scene.background=new T.Color(0x060b1c);
  scene.fog=new T.FogExp2(0x08102b,.026);
@@ -70,8 +80,13 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   const m=painted(384,384,()=>{}),tile=decal(m,.84,.9,s*.61,.007,1);
   let old;
   return (score,name,high)=>{
-   tile.position.set(s*(.52+.92*high),.007,.742-.59*high);
-   tile.scale.set(.76+.69*high,.7+.69*high,1);
+   if(landscape){
+    tile.position.set(s*1.74,.007,-.38+.53*high);
+    tile.scale.set(1.19+.26*high,1.22+.17*high,1);
+   }else{
+    tile.position.set(s*(.52+.92*high),.007,.742-.59*high);
+    tile.scale.set(.76+.69*high,.7+.69*high,1);
+   }
    if(old===score+name)return;
    old=score+name;
    const c=m.map.image.getContext('2d');
@@ -128,15 +143,27 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   const bird=wide?1:auto?ease((cycle-13)/3.7)*(1-ease((cycle-18.2)/4.4))*(1-finish):0;
   const high=s.arenaView==='high'?1:wide?1:auto?ease((cycle-7)/3.9)*(1-ease((cycle-19)/4.9))*(1-finish):0;
   const overhead=Math.max(high,bird);
-  if(t-last>=(preview?50:1000/60)-1||previousView!==s.arenaView||previousAction!==a?.id){
+  const resized=landscape!==(s.streamFormat==='landscape');
+  // On software WebGL, don't queue stale frames behind the previous draw.
+  // A format switch must paint immediately because resizing clears the canvas.
+  if(pendingFrame){
+   if(!resized&&context.clientWaitSync(pendingFrame,0,0)===context.TIMEOUT_EXPIRED)return;
+   context.deleteSync(pendingFrame);
+   pendingFrame=null;
+  }
+  if(resized){
+   resize(s.streamFormat==='landscape');
+   last=-Infinity;
+  }
+  if(t-last>=interval-1||previousView!==s.arenaView||previousAction!==a?.id){
    last=t;previousView=s.arenaView;previousAction=a?.id;
    scores[0](s.blueScore,fighterName('blue'),overhead);scores[1](s.redScore,fighterName('red'),overhead);
    const wave=Math.sin(time*.285);
    const angle=(.025+.405*wave)*(1-high)+(.43+.135*wave)*high;
    const zoom=auto?.21*Math.sin(elapsed*.64):0;
-   const distance=4.28+zoom+finish*2.11-(heavy?.11:.041)*hit;
+   const distance=(landscape?4.57:4.28)+zoom+finish*(landscape?.86:2.11)-(heavy?.11:.041)*hit;
    const orbit=(distance*(1-high)+5.38*high)*(1-bird)+.085*bird;
-   const elevation=(1.87+.16*wave)*(1-high)+6.49*high+13.7*bird;
+   const elevation=(1.87+.16*wave)*(1-high)+6.49*high+(landscape?11.55:13.7)*bird;
    camera.position.set(Math.sin(angle)*orbit,elevation,Math.cos(angle)*orbit);
    camera.lookAt(0,(.955-.53*high)*(1-bird),0);
    camera.rotateZ(-.095*bird+.009*hit*(a?.side==='red'?1:-1));
@@ -160,15 +187,22 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    ctx.canvas.dataset.camera=bird>.65?'overhead':high>.5?'high':'ringside';
   }else return;
   compose(s,now,age,bird);
+  // A synchronous CPU readback can take longer than the frame interval.
+  // Leave the browser time to deliver pending state changes between draws.
+  if(software)last=performance.now();
+  if(software&&context.fenceSync){
+   pendingFrame=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
+   context.flush();
+  }
  }
  function compose(s,now,age,bird){
-  const he=s.language==='he',y=163;
+  const he=s.language==='he',y=frameY,mid=frameW/2,centerY=y+frameH/2;
   const canvas=ctx.canvas;
-  ctx.fillStyle='#060b17';ctx.fillRect(0,0,540,960);
-  ctx.drawImage(gl,0,y,540,756);
-  const g=ctx.createLinearGradient(0,y,0,y+756);
-  g.addColorStop(0,'#060b17');g.addColorStop(.15,'#060b1700');g.addColorStop(.915,'#060b1700');g.addColorStop(1,'#060b17');
-  ctx.fillStyle=g;ctx.fillRect(0,y,540,756);
+  ctx.fillStyle='#060b17';ctx.fillRect(0,0,frameW,landscape?540:960);
+  ctx.drawImage(gl,0,y,frameW,frameH);
+  const g=ctx.createLinearGradient(0,y,0,y+frameH);
+  g.addColorStop(0,'#060b17');g.addColorStop(.15,'#060b1700');g.addColorStop(.915,'#060b1700');g.addColorStop(1,landscape?'#060b1740':'#060b17');
+  ctx.fillStyle=g;ctx.fillRect(0,y,frameW,frameH);
   const ink='#f7faff',mint='#64edb9';
   function text(value,x,baseline,size,color=ink,align='center',limit=510){
    ctx.fillStyle=color;ctx.textAlign=align;ctx.direction=/[\u0590-\u05ff]/.test(value)?'rtl':'ltr';
@@ -182,18 +216,20 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   const remaining=s.phase==='running'?Math.max(0,Math.ceil((s.endsAt-now)/1000)):s.remaining;
   const countdown=s.phase==='intermission';
   const counter=countdown?Math.max(0,Math.ceil((s.nextRoundAt-now)/1000)):remaining;
+  if(!landscape){
   const timer=Math.floor(counter/60)+':'+String(counter%60).padStart(2,'0');
   text((he?'סיבוב ':'ROUND ')+s.round,257,183,16,'#c1d4ef','right',162);
   box(269,166,2,21,'#4c627f');
   text(timer,283,185,22,'#fff','left');
+  }
   for(const [i,side] of ['blue','red'].entries()){
    if(bird>.63)continue;
    const hp=s[side+'Hp'],name=fighterName(side);
    const mark=fighters[i].mark;
    const tagWidth=Math.min(138,Math.max(72,name.length*10+18));
-   const target=270+270*mark.x;
-   const cx=i?Math.min(530-tagWidth/2,Math.max(target,275+tagWidth/2)):Math.max(10+tagWidth/2,Math.min(target,265-tagWidth/2));
-   const ty=Math.max(y+94,Math.min(y+508,y+378-378*mark.y-44));
+   const target=mid+mid*mark.x;
+   const cx=i?Math.min(frameW-10-tagWidth/2,Math.max(target,mid+5+tagWidth/2)):Math.max(10+tagWidth/2,Math.min(target,mid-5-tagWidth/2));
+   const ty=Math.max(landscape?108:y+94,Math.min(y+frameH-52,centerY-frameH/2*mark.y-44));
    box(cx-tagWidth/2,ty,tagWidth,34,'#071122ec',4);
    text(name,cx,ty+18,15,ink,'center',tagWidth-10);
    bar(cx-tagWidth/2+6,ty+24,tagWidth-12,4,hp);
@@ -201,13 +237,14 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   if(s.phase!=='running'){
    const label=s.phase==='paused'?(he?'מושהה':'PAUSED'):s.winner==='draw'?(he?'תיקו!':'TIE!'):
     s.winner?fighterName(s.winner)+(he?' ניצח!':' WON!'):(he?'מוכנים לקרב?':'READY TO FIGHT?');
-   box(106,y+23,328,countdown?67:46,'#070e20ec',7);
-   text(label,270,y+54,23,'#fff','center',312);
-   if(countdown)text((he?'הסיבוב הבא בעוד ':'NEXT ROUND IN ')+counter,270,y+79,16,mint);
+   const banner=landscape?(countdown?458:479):y+23;
+   box(mid-164,banner,328,countdown?67:46,'#070e20ec',7);
+   text(label,mid,banner+31,23,'#fff','center',312);
+   if(countdown)text((he?'הסיבוב הבא בעוד ':'NEXT ROUND IN ')+counter,mid,banner+56,16,mint);
   }
   if(s.action&&age>=.16&&age<.92){
    const heal=s.action.type==='heal';
-   const x=270+projected.x*270,head=y+378-projected.y*378;
+   const x=mid+projected.x*mid,head=centerY-projected.y*frameH/2;
    ctx.save();
    ctx.globalAlpha=1-ease((age-.25)/.49);
    if(heal){
@@ -226,12 +263,13 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    }
    ctx.restore();
    ctx.globalAlpha=1-ease((age-.58)/.34);
-   txt((heal?'+':'−')+s.action.amount,270+projected.x*270,y+378-projected.y*378-age*62,31,heal?'#63ffab':'#ffe099');
+   txt((heal?'+':'−')+s.action.amount,x,Math.max(landscape?133:0,head-age*62),31,heal?'#63ffab':'#ffe099');
    ctx.globalAlpha=1;
   }
   canvas.dataset.floorScore=s.blueScore+'-'+s.redScore;
  }
  function dispose(){
+  if(pendingFrame)context.deleteSync(pendingFrame);
   const resources=new Set();
   scene.traverse(o=>{if(o.isSprite){resources.add(o.material);resources.add(o.material.map)}if(o.isMesh){resources.add(o.geometry);resources.add(o.material);if(o.material.map)resources.add(o.material.map);if(o.isInstancedMesh)o.dispose()}});
   key.shadow.dispose();resources.forEach(obj=>obj.dispose());renderer.dispose();renderer.forceContextLoss();

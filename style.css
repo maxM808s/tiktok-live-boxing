@@ -45,3 +45,10 @@ html[dir=rtl] .preview-panel .panel-heading{text-align:right}html[dir=rtl] .eyeb
 .camera-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;padding:12px 16px;color:#d3e6ff;font-weight:700}
 .camera-choice select{width:auto;max-width:100%;flex:1;min-width:155px}
 .camera-choice small{color:#ffca82;flex-basis:100%}
+
+/* Fit the entire output inside the preview and the capture window. */
+html[data-format="landscape"] .preview-panel iframe{width:100%;aspect-ratio:16/9}
+html[data-format="landscape"] .stage canvas{width:min(100vw,177.77778vh);height:min(100vh,56.25vw)}
+@media(min-width:1100px){
+ html[data-format="landscape"] .studio-grid{grid-template-columns:minmax(0,1fr) minmax(400px,1fr)}
+}

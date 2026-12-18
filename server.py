@@ -57,6 +57,9 @@ def validate_state(value):
     out['maxHp'] = value.get('maxHp', 100)
     if not number(out['maxHp'], 1, 500):
         raise ValueError('Invalid maximum health')
+    out['streamFormat'] = value.get('streamFormat', 'portrait')
+    if out['streamFormat'] not in ('portrait', 'landscape'):
+        raise ValueError('Invalid stream format')
     out['arenaView'] = value.get('arenaView', '2d')
     if out['arenaView'] not in ('2d', '3d', 'ringside', 'high', 'overhead'):
         raise ValueError('Invalid arena view')

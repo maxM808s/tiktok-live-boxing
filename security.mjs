@@ -21,6 +21,7 @@ export function createStateValidator(defaults,giftRules){
   if(!['en','he'].includes(out.language)||!['ready','running','intermission','paused','finished'].includes(out.phase)||![null,'blue','red','draw'].includes(out.winner))throw Error('Invalid match flags');
   const maximum=out.maxHp??100;
   if(!integer(maximum,1,500))throw Error('Invalid maximum health');
+  if('streamFormat' in out&&!['portrait','landscape'].includes(out.streamFormat))throw Error('Invalid stream format');
   if('arenaView' in out&&!['2d','3d','ringside','high','overhead'].includes(out.arenaView))throw Error('Invalid arena view');
   if(!['bottom','aboveNames'].includes(out.giftInfoPosition))throw Error('Invalid gift information position');
   if((['ready','running'].includes(out.phase)&&out.winner!==null)||(['finished','intermission'].includes(out.phase)&&out.winner===null))throw Error('Invalid winner');

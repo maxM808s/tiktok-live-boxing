@@ -12,7 +12,7 @@ const translationsHe=["מרכז השליטה בשידור","אולפן מקומ�
 const originalLabels={};
 
 const KEY="boxing-arena-v1";
-const defaults={maxHp:100,arenaView:"2d",language:"en",blueName:"BIBI",redName:"EISENKOT",blueImage:"",redImage:"",duration:60,remaining:60,giftInfoPosition:"bottom",blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:"ready",winner:null,startedAt:0,endsAt:0,action:null,revision:0};
+const defaults={maxHp:100,arenaView:"2d",streamFormat:"portrait",language:"en",blueName:"BIBI",redName:"EISENKOT",blueImage:"",redImage:"",duration:60,remaining:60,giftInfoPosition:"bottom",blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:"ready",winner:null,startedAt:0,endsAt:0,action:null,revision:0};
 const normalizeState=createStateValidator(defaults,giftRules);
 function read(){try{
  const raw=localStorage.getItem(KEY)||"{}";if(new TextEncoder().encode(raw).length>MAX_STATE_BYTES)throw Error("State too large");
@@ -35,7 +35,7 @@ let state=read();
 let giftDraft=giftRules.validate(state);
 const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel(KEY):null;
 function commit(patch,command){
- if(serverClock&&sendCommand){const keys=["maxHp","arenaView","mode","language","blueName","redName","blueImage","redImage","duration","giftInfoPosition","blueAttackGifts","redAttackGifts","blueHealGift","redHealGift"];sendCommand(command||{type:"settings",patch:Object.fromEntries(keys.filter(key=>Object.hasOwn(patch,key)).map(key=>[key,patch[key]]))});return}
+ if(serverClock&&sendCommand){const keys=["maxHp","arenaView","streamFormat","mode","language","blueName","redName","blueImage","redImage","duration","giftInfoPosition","blueAttackGifts","redAttackGifts","blueHealGift","redHealGift"];sendCommand(command||{type:"settings",patch:Object.fromEntries(keys.filter(key=>Object.hasOwn(patch,key)).map(key=>[key,patch[key]]))});return}
  state=normalizeState({...state,...patch,revision:Math.max(Date.now(),Number(state.revision)+1)});try{localStorage.setItem(KEY,JSON.stringify(state))}catch{log(state.language==="he"?"לא ניתן לשמור בדפדפן":"Browser storage unavailable")}channel?.postMessage(state);publishState(state);renderControls()}
 function sync(next){try{const verified=normalizeState(next);if(verified.revision>=state.revision){state=verified;localize();renderControls()}}catch{log(state.language==="he"?"מצב סנכרון לא תקין נדחה":"Invalid synchronized state rejected")}}
 channel&&(channel.onmessage=e=>sync(e.data));
@@ -65,9 +65,13 @@ function reset(){commit(resetMatch(state),{type:"reset"});log(state.language==="
 function finish(){const patch=settleRound(state,healthWinner(state));if(!patch)return;commit(patch);log(state.language==="he"?"הסיבוב הסתיים: "+({blue:state.blueName,red:state.redName,draw:"תיקו"}[patch.winner]):"Round finished: "+patch.winner)}
 function pause(){const patch=pauseMatch(state);if(patch){commit(patch,{type:"pause"});log(state.language==="he"?(patch.phase==="finished"?"המשחק הסתיים":"המשחק הושהה"):(patch.phase==="finished"?"Match finished":"Match paused"))}}
 function modeName(mode){return (state.language==="he"?{single:"סיבוב בודד",endless:"סיבובים אינסופיים",best3:"הטוב מ־3",best5:"הטוב מ־5"}:{single:"Single round",endless:"Endless rounds",best3:"Best of 3",best5:"Best of 5"})[mode]}
-function renderControls(){if(!$("save"))return;$("arenaView").value=state.arenaView;localize();refreshStats();refreshGiftControls();document.querySelectorAll("[data-test-gift]").forEach(b=>b.disabled=state.phase!=="running");$("start").disabled=["running","intermission"].includes(state.phase);$("pause").disabled=!["running","intermission"].includes(state.phase);$("maxHp").disabled=$("matchMode").disabled=["running","intermission","paused"].includes(state.phase);
+function renderControls(){if(!$("save"))return;$("arenaView").value=state.arenaView;
+$("streamFormat").value=state.streamFormat;
+$("formatTag").textContent=state.streamFormat==="landscape"?"16:9":"9:16";
+localize();refreshStats();refreshGiftControls();document.querySelectorAll("[data-test-gift]").forEach(b=>b.disabled=state.phase!=="running");$("start").disabled=["running","intermission"].includes(state.phase);$("pause").disabled=!["running","intermission"].includes(state.phase);$("maxHp").disabled=$("matchMode").disabled=["running","intermission","paused"].includes(state.phase);
 $("start").querySelector("span").textContent=state.language==="he"?(state.phase==="paused"?"המשך משחק":state.phase==="finished"?"משחק חדש":"התחלת משחק"):(state.phase==="paused"?"Resume match":state.phase==="finished"?"New match":"Start match");const status=$("status");if(status&&!status.dataset.connected)status.textContent=state.language==="he"?"מצב הדגמה · אין חיבור לשידור חי":"Demo mode · no live connection"}
 if($("save")){for(const field of ["language","blueName","redName","blueImage","redImage","duration","maxHp","giftInfoPosition","matchMode"]){$(field).value=field==="matchMode"?state.mode:state[field];}
+$("streamFormat").onchange=()=>commit({streamFormat:$("streamFormat").value});
 $("arenaView").onchange=()=>commit({arenaView:$("arenaView").value});
 window.addEventListener("message",e=>{
  if(e.origin===location.origin&&e.source===document.querySelector("iframe")?.contentWindow&&e.data?.type==="arena-renderer")$("viewError").hidden=!e.data.fallback;
@@ -133,7 +137,9 @@ $("preset").onchange=()=>{const p=$("preset").value;if(p==="bibi"){$("blueName")
 $("openCapture").onclick=async event=>{
  event.preventDefault();const url=new URL("./overlay.html?capture=1",location.href).href;
  try{const response=await fetch("./api/capture-window",{method:"POST",headers:{"Content-Type":"application/json","X-Boxing-Request":"1"},body:"{}",signal:AbortSignal.timeout(2000)});if(response.ok&&(await response.json()).opened){log(state.language==="he"?"חלון משחק נפרד נפתח. ב־LIVE Studio בחרו לכידת חלון":"Separate game window opened. Select Game Capture in LIVE Studio Window Capture");return}}catch{}
- const height=Math.min(screen.availHeight||960,960),width=Math.round(height*9/16);
+ const wide=state.streamFormat==="landscape",ratio=wide?16/9:9/16;
+ const height=Math.floor(Math.min(screen.availHeight||960,(screen.availWidth||1920)/ratio,wide?810:960));
+ const width=Math.round(height*ratio);
  const view=window.open(url,"boxing-game-capture","popup=yes,width="+width+",height="+height+",menubar=no,toolbar=no,location=no,resizable=yes,scrollbars=no");
  if(view){view.opener=null;view.focus();log(state.language==="he"?"חלון משחק נפרד נפתח; לחצו F למסך מלא":"Separate capture window opened; press F for fullscreen")}
  else log(state.language==="he"?"הדפדפן חסם את החלון. אפשרו חלונות קופצים לאתר המקומי":"Allow popups for this local site to open the separate capture window");
@@ -147,6 +153,7 @@ refreshStats=stats;setInterval(stats,150);stats();
 function localize(){
 const hebrew=state.language==="he";
 document.querySelectorAll("[data-tab-en]").forEach(el=>el.textContent=hebrew?el.dataset.tabHe:el.dataset.tabEn);
+document.documentElement.dataset.format=state.streamFormat;
 document.documentElement.lang=hebrew?"he":"en";
 document.documentElement.dir=hebrew?"rtl":"ltr";
 const arena=$("arena");if(arena){arena.setAttribute("aria-label",state.blueName+": "+state.blueHp+" · "+state.redName+": "+state.redHp);arena.dataset.maxHp=state.maxHp;arena.dataset.giftInfoPosition=state.giftInfoPosition;arena.dataset.round=state.round;arena.dataset.blueScore=state.blueScore;arena.dataset.redScore=state.redScore;arena.dataset.phase=state.phase;arena.dataset.winner=state.winner||"";arena.dataset.clock=serverClock?"server":"browser";arena.setAttribute("aria-description",hebrew?"תוויות אגרוף וריפוי "+(state.giftInfoPosition==="aboveNames"?"מעל שמות המתמודדים":"מתחת לשמות המתמודדים"):"Punch and healing gifts "+(state.giftInfoPosition==="aboveNames"?"above fighter names":"below fighter names"))}
@@ -227,7 +234,7 @@ if(new URLSearchParams(location.search).get("capture")==="1"){
 const ctx=canvas.getContext("2d");
 const portraits={blue:new Image(),red:new Image()},urls={blue:"",red:""},giftIcons=new Map();
 function giftIcon(id,x,y,size=24){const gift=giftRules.gifts.get(id);if(!gift)return;let image=giftIcons.get(id);if(!image){image=new Image();image.src=gift.image;giftIcons.set(id,image)}if(image.complete&&image.naturalWidth)ctx.drawImage(image,x,y,size,size)}
-const particles=[],lastAction={at:0},W=540,H=960;
+const particles=[],lastAction={at:0};
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>1-Math.pow(1-clamp(t,0,1),3);
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -362,43 +369,56 @@ function scoreboard(){
   ctx.fillText(String(value),x,y,width);
  };
  ctx.save();
- const grad=ctx.createLinearGradient(0,10,0,155);
+ const wide=state.streamFormat==="landscape";
+ const start=wide?92:7,boardW=wide?776:526,boardH=wide?94:145;
+ const grad=ctx.createLinearGradient(0,10,0,boardH+9);
  grad.addColorStop(0,"#17243b");grad.addColorStop(1,"#091120");
- box(7,9,526,145,"#43516c",8);box(8,10,524,143,grad,7);
- box(269,13,2,134,"#33435e");
+ box(start,9,boardW,boardH,"#43516c",8);box(start+1,10,boardW-2,boardH-2,grad,7);
+ if(wide){
+  const countdown=state.phase==="intermission";
+  const deadline=countdown?state.nextRoundAt:state.endsAt;
+  const secs=countdown||state.phase==="running"?Math.max(0,Math.ceil((deadline-Date.now())/1000)):state.remaining;
+  box(424,10,112,92,"#080f1f");
+  text((he?"סיבוב ":"ROUND ")+state.round,480,40,14,"#b6c9e5","center",100);
+  text(Math.floor(secs/60)+":"+String(secs%60).padStart(2,"0"),480,76,30,"#fff","center",100);
+ }else box(269,13,2,134,"#33435e");
  for(const [i,side] of ["blue","red"].entries()){
-  const x=9+i*263,hp=state[side+"Hp"],ratio=hp/state.maxHp;
-  const tone=i?"#ff7082":"#60b8ff";
-  box(x+5,10,251,2,tone,1);
-  const nameY=above?111:37,top=above?16:43;
+  const x=wide?94+i*442:9+i*263,hp=state[side+"Hp"],ratio=hp/state.maxHp;
+  const inner=wide?318:251,tone=i?"#ff7082":"#60b8ff";
+  box(x+5,10,inner,2,tone,1);
+  const nameY=above?(wide?74:111):37,top=above?16:(wide?44:43);
   const photo=portraits[side],show=photo.complete&&photo.naturalWidth;
-  const edge=he?x+248:x+12,sign=he?-1:1;
+  const edge=he?x+inner-3:x+12,sign=he?-1:1;
   if(show){
    ctx.save();ctx.beginPath();ctx.arc(edge+sign*11,nameY-7,12,0,Math.PI*2);ctx.clip();
    ctx.drawImage(photo,edge+sign*11-12,nameY-19,24,24);ctx.restore();
   }
-  text(fighterName(side),edge+(show?sign*30:0),nameY,20,ink,he?"right":"left",show?112:145);
+  text(fighterName(side),edge+(show?sign*30:0),nameY,20,ink,he?"right":"left",inner-(show?139:106));
   const score=state[side+"Score"];
-  text(score+" "+(he?(score===1?"ניצחון":"ניצחונות"):(score===1?"WIN":"WINS")),he?x+11:x+249,nameY-1,14,tone,he?"left":"right",83);
+  text(score+" "+(he?(score===1?"ניצחון":"ניצחונות"):(score===1?"WIN":"WINS")),he?x+11:x+inner-2,nameY-1,14,tone,he?"left":"right",83);
   const attacks=state[side+"AttackGifts"],heal=state[side+"HealGift"];
   const capacity=heal?3:4,slots=attacks.slice(0,capacity);
   if(heal)slots.push(heal);
-  if(!slots.length)text(he?"אין מתנות משויכות":"No assigned gifts",x+130,top+39,15,"#a7b8d4");
-  const spacing=Math.min(97,246/slots.length);
+  if(!slots.length)text(he?"אין מתנות משויכות":"No assigned gifts",x+inner/2+5,top+(wide?21:39),15,"#a7b8d4");
+  const spacing=Math.min(97,(inner-5)/slots.length);
   slots.forEach((id,k)=>{
-   const cx=x+130+(k-(slots.length-1)/2)*spacing*sign;
-   giftIcon(id,cx-17,top,34);
-   text(id===heal?(he?"ריפוי":"Heal"):(he?"אגרוף":"Punch"),cx,top+48,13,id===heal?mint:ink);
-   text(giftRules.gifts.get(id).coins,cx,top+65,14,"#ffdc92","center",spacing-3);
+   const cx=x+inner/2+5+(k-(slots.length-1)/2)*spacing*sign;
+   const iconX=wide?cx-sign*20:cx;
+   const labelX=wide?cx+sign*15:cx;
+   const radius=wide?15:17;
+   giftIcon(id,iconX-radius,top,radius*2);
+   text(id===heal?(he?"ריפוי":"Heal"):(he?"אגרוף":"Punch"),labelX,top+(wide?13:48),13,id===heal?mint:ink,"center",wide?43:spacing);
+   text(giftRules.gifts.get(id).coins,labelX,top+(wide?29:65),14,"#ffdc92","center",wide?42:spacing-3);
    if(attacks.length>capacity&&k===capacity-1){
-    box(cx+7,top,23,14,"#203452",4);
-    text("+"+(attacks.length-capacity),cx+18,top+11,11,ink,"center",21);
+    box(iconX-11,top-3,23,14,"#203452",4);
+    text("+"+(attacks.length-capacity),iconX,top+8,11,ink,"center",21);
    }
   });
-  text(hp+" / "+state.maxHp,x+10,139,13,ink,"left",65);
-  const w=169;
-  box(x+81,130,w,9,"#354259",4);
-  if(hp)box(x+81+(he?w*(1-ratio):0),130,w*ratio,9,ratio<=.2?"#ff625d":mint,4);
+  const barY=wide?84:130;
+  text(hp+" / "+state.maxHp,x+10,barY+9,13,ink,"left",65);
+  const w=inner-82;
+  box(x+81,barY,w,9,"#354259",4);
+  if(hp)box(x+81+(he?w*(1-ratio):0),barY,w*ratio,9,ratio<=.2?"#ff625d":mint,4);
  }
  ctx.restore();
 }
@@ -434,14 +454,29 @@ function arena(t){
  classic(t);
 }
 function classic(t){
-const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#060d20");bg.addColorStop(.52,"#162c56");bg.addColorStop(1,"#091126");ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+const wide=state.streamFormat==="landscape";
+// Keep the fighter rig and effects in ring coordinates, and extend both
+// sides of the crowd, canvas and ropes to fill the wider camera.
+const left=wide?-210:0,right=540-left,width=right-left;
+ctx.save();
+if(wide)ctx.translate(210,-279);
+const bg=ctx.createLinearGradient(0,wide?279:0,0,wide?819:960);
+bg.addColorStop(0,"#060d20");bg.addColorStop(.52,"#162c56");bg.addColorStop(1,"#091126");
+ctx.fillStyle=bg;ctx.fillRect(left-10,0,width+20,960);
 glow(70,310,230,"#1b74ff55");glow(460,300,230,"#fa315b44");
-for(let i=0;i<7;i++){const x=40+i*77;glow(x,315,65,"#a7d6ff25");ellipse(x,315,8,8,"#cceaff")}
-for(let i=0;i<55;i++){const x=(i*79)%W,y=374+(i%5)*25;ellipse(x,y,9,11,i%4===0?"#526b96":"#101d3b")}
-path([[0,523],[W,523],[W,764],[0,764]],"#1b365d","#08152d",7);
-for(let i=0;i<3;i++)line([[0,539+i*53],[W,539+i*53]],"#bed7f3",5);
-path([[0,754],[W,754],[W,818],[0,818]],"#90a9cb","#162b49",5);
-for(let i=0;i<11;i++)line([[i*54,754],[i*54+25,818]],"#b9c9dc44",2);
+for(let x=left+40;x<right;x+=77){glow(x,315,65,"#a7d6ff25");ellipse(x,315,8,8,"#cceaff")}
+for(let row=0;row<5;row++){
+ for(let i=0;i<width/35;i++){
+  const x=left+12+i*35+row%2*17,y=374+row*28,lit=(i+row*3)%7===0;
+  ellipse(x,y+16,14,12,lit?"#334973":"#0e1a39");
+  ellipse(x,y,8,10,lit?"#526b96":"#152547");
+ }
+}
+box(left,523,width,241,"#1b365d");
+for(let i=0;i<3;i++)line([[left,539+i*53],[right,539+i*53]],"#bed7f3",5);
+box(left,754,width,64,"#90a9cb");
+for(let x=left;x<right;x+=54)line([[x,754],[x+25,818]],"#b9c9dc44",2);
+if(!wide){
 scoreboard();
 txt((state.language==="he"?"סיבוב ":"ROUND ")+state.round,270,195,18,"#c6d7f1");
 const rem=state.phase==="running"?Math.max(0,Math.ceil((state.endsAt-Date.now())/1000)):state.phase==="intermission"?Math.max(0,Math.ceil((state.nextRoundAt-Date.now())/1000)):state.remaining;
@@ -449,25 +484,35 @@ const clockY=210;
 box(204,clockY,132,62,"#070d1e",17);
 if(["intermission","paused"].includes(state.phase)){txt(state.language==="he"?(state.phase==="paused"?"מושהה":"סיבוב הבא"):(state.phase==="paused"?"PAUSED":"NEXT ROUND"),270,clockY+17,12,"#bbcee8");txt(String(rem).padStart(2,"0"),270,clockY+49,30,"#ffe4a1")}
 else txt(String(rem).padStart(2,"0"),270,clockY+44,38,"#ffe4a1");
+}
 fighter(165,590,"blue",t);fighter(377,590,"red",t);
 if(state.action&&Date.now()-state.action.at<660){const a=state.action,age=Date.now()-a.at;
  if(a.type==="heal"){const x=a.side==="blue"?165:377;glow(x,550,120,"#46e7a166");txt("+"+a.amount,x,485-age/15,32,"#83ffc4")}
  else if(age>140&&age<440){const x=a.side==="blue"?310:230;glow(x,524,90,a.side==="blue"?"#38aaff99":"#ff5b6799");txt("−"+a.amount,x,510,32,"#fff0b3")}}
 
-if(state.phase!=="running"){const resultY=289;box(45,resultY,450,state.phase==="intermission"?94:62,"#071329f2",18);
+ctx.restore();
+if(wide)scoreboard();
+if(state.phase!=="running"){
+ctx.save();
+if(wide){ctx.translate(480,112);ctx.scale(.76,.76);ctx.translate(-270,0)}
+const resultY=wide?0:289;box(45,resultY,450,state.phase==="intermission"?94:62,"#071329f2",18);
 const result=state.winner?(state.winner==="draw"?(state.language==="he"?"תיקו!":"TIE!"):fighterName(state.winner==="blue"?"blue":"red")+(state.language==="he"?" ניצח!":" WON!")):(state.phase==="paused"?(state.language==="he"?"המשחק מושהה":"MATCH PAUSED"):(state.language==="he"?"מוכנים לקרב?":"READY TO FIGHT?"));
 txt(result.slice(0,23),270,resultY+41,30,"#ffe69b");
-if(state.phase==="intermission"){const next=Math.max(0,Math.ceil((state.nextRoundAt-Date.now())/1000));txt(state.language==="he"?"הסיבוב הבא בעוד "+next+"…":"NEXT ROUND IN "+next+"…",270,resultY+76,18,"#b8d8ff")}}
+if(state.phase==="intermission"){const next=Math.max(0,Math.ceil((state.nextRoundAt-Date.now())/1000));txt(state.language==="he"?"הסיבוב הבא בעוד "+next+"…":"NEXT ROUND IN "+next+"…",270,resultY+76,18,"#b8d8ff")}
+ctx.restore()}
 }
 let lastFrame=0;
 function draw(t){const dt=Math.min(2.5,(t-lastFrame)/16.67||1);lastFrame=t;
-const pixelScale=stage&&state.arenaView!=="2d"&&parent===window?2:1;
-if(canvas.width!==540*pixelScale){canvas.width=540*pixelScale;canvas.height=960*pixelScale}
-ctx.save();ctx.scale(pixelScale,pixelScale);const a=state.action,age=a?Date.now()-a.at:9999;
+const wide=state.streamFormat==="landscape",pixelScale=parent===window?2:1;
+const width=(wide?960:540)*pixelScale,height=(wide?540:960)*pixelScale;
+if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
+ctx.save();ctx.scale(pixelScale,pixelScale);ctx.save();const a=state.action,age=a?Date.now()-a.at:9999;
 if(!stage&&a?.type!=="heal"&&age>150&&age<350){const shake=a.power>=20?8:3;ctx.translate(rnd(-shake,shake),rnd(-shake,shake))}
 arena(t);ctx.restore();
 if(!stage&&a&&a.type!=="heal"&&age>=180&&age<660&&a.at!==lastAction.at){lastAction.at=a.at;burst(a.side==="blue"?315:225,a.type==="special"?484:522,a.side,a.type==="special")}
+if(wide)ctx.translate(210,-279);
 for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=.22*dt;p.life-=dt;ctx.globalAlpha=clamp(p.life/p.max,0,1);ellipse(p.x,p.y,p.r,p.r,p.color);ctx.globalAlpha=1;if(p.life<=0)particles.splice(i,1)}
+ctx.restore();
 portrait("blue",state.blueImage);portrait("red",state.redImage);
 requestAnimationFrame(draw)}
 requestAnimationFrame(draw)}

@@ -39,6 +39,20 @@ def check(browser, base):
         assert res.ok, res.text()
         return res.json()['state']
 
+    def check_format(wide):
+        w, h = (960, 540) if wide else (540, 960)
+        preview.wait_for_selector(f'canvas[width="{w}"][height="{h}"]')
+        capture.wait_for_selector(f'canvas[width="{2*w}"][height="{2*h}"]')
+        assert dashboard.locator('#formatTag').inner_text() == ('16:9' if wide else '9:16')
+        for box in (dashboard.locator('iframe').bounding_box(), capture.locator('canvas').bounding_box()):
+            assert abs(box['width'] / box['height'] - w / h) < 0.02, box
+
+    formats = dashboard.locator('#streamFormat')
+    check_format(False)
+    formats.select_option('landscape')
+    check_format(True)
+    capture.reload()
+    capture.wait_for_selector('canvas[data-renderer="2d"][width="1920"]')
     dashboard.locator('[data-tab="setup"]').click()
     dashboard.locator('#maxHp').fill('500')
     dashboard.locator('#save').click()
@@ -54,6 +68,13 @@ def check(browser, base):
     assert command(type='gift', giftId='5269', count=10)['blueHp'] == 490
     healed = command(type='gift', giftId='6064', count=2)
     assert healed['blueHp'] == 492 and healed['endsAt'] == started['endsAt']
+    formats.select_option('portrait')
+    check_format(False)
+    formats.select_option('landscape')
+    check_format(True)
+    switched = dashboard.request.get(base+'/api/state').json()['state']
+    for key in ('endsAt', 'round', 'blueScore', 'redScore', 'blueHp', 'redHp', 'blueHealGift'):
+        assert switched[key] == healed[key], key
     control.select_option('high')
     capture.wait_for_selector('canvas[data-camera="high"]')
     control.select_option('overhead')
@@ -68,10 +89,12 @@ def check(browser, base):
     capture.wait_for_selector('canvas[data-floor-score="1-0"]')
     capture.wait_for_selector('canvas[data-round="2"][data-phase="running"]')
     fresh = dashboard.request.get(base+'/api/state').json()['state']
+    assert fresh['streamFormat'] == 'landscape'
     assert fresh['blueHp'] == fresh['redHp'] == 500
     control.select_option('2d')
     for view in (preview, capture):
         view.wait_for_selector('canvas[data-renderer="2d"][data-round="2"]')
+    check_format(True)
     capture.close()
     preview.evaluate("""() => {
       const original = HTMLCanvasElement.prototype.getContext;
@@ -85,7 +108,7 @@ def check(browser, base):
     control.select_option('2d')
     dashboard.wait_for_selector('#viewError', state='hidden')
     assert not errors, errors
-    print('PASS: 2D/3D sync across profiles, RTL, cameras, gifts, KO, next round and fallback.')
+    print('PASS: 9:16 and 16:9, 2D/3D sync across profiles, RTL, cameras, gifts, KO, next round and fallback.')
 
 
 if __name__ == '__main__':

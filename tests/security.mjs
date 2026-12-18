@@ -5,9 +5,12 @@ import {createStateValidator,safePortraitURL,safeSocketURL} from '../security.mj
 import {createGiftRules,giftDefaults} from '../gift-rules.mjs';
 import {createTikFinityAdapter} from '../tikfinity.mjs';
 const catalog=JSON.parse(await readFile(new URL('../catalog.json',import.meta.url),'utf8'));
-const defaults={maxHp:100,language:'en',blueName:'BIBI',redName:'EISENKOT',blueImage:'',redImage:'',duration:60,remaining:60,giftInfoPosition:'bottom',blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:'ready',winner:null,startedAt:0,endsAt:0,action:null,revision:0};
+const defaults={streamFormat:"portrait",maxHp:100,language:'en',blueName:'BIBI',redName:'EISENKOT',blueImage:'',redImage:'',duration:60,remaining:60,giftInfoPosition:'bottom',blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:'ready',winner:null,startedAt:0,endsAt:0,action:null,revision:0};
 const validate=createStateValidator(defaults,createGiftRules(catalog));
 assert.deepEqual(validate(defaults),defaults);
+assert.equal(validate({...defaults,streamFormat:undefined}).streamFormat,'portrait');
+assert.equal(validate({...defaults,streamFormat:'landscape'}).streamFormat,'landscape');
+assert.throws(()=>validate({...defaults,streamFormat:'unsupported'}));
 assert.equal(validate({...defaults,maxHp:500,redHp:500}).redHp,500);
 for(const patch of [{maxHp:0},{maxHp:501},{maxHp:12.5},{maxHp:500,blueHp:501},{mode:'bad'},{blueScore:1},{mode:'best3',phase:'finished',winner:'blue',blueScore:1,seriesWinner:'blue'},{round:0},{blueScore:-1},{phase:'intermission',winner:'blue',mode:'endless',nextRoundAt:0},{giftInfoPosition:'untrusted'},{blueName:{}},{blueName:'\ud800'},{blueName:'😀'.repeat(14)},{blueImage:'javascript:alert(1)'},{blueImage:'https://user:secret@example.com/a.png'},{blueHp:101},{redCoins:Infinity},{revision:Number.MAX_SAFE_INTEGER},{blueAttackGifts:{}},{blueAttackGifts:['99999999']},{redHealGift:'5655'},{action:{side:'blue',type:'gift',at:0}},{winner:'blue'},{phase:'running'}])assert.throws(()=>validate({...defaults,...patch}));
 assert(!Object.hasOwn(validate({...defaults,__untrusted:'stripped'}),'__untrusted'));
