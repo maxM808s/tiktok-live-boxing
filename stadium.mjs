@@ -8,6 +8,19 @@ const packed=await fetch('./assets/models/stands.bin').then(r=>{
  if(!r.ok)throw Error('Grandstand models unavailable');
  return r.arrayBuffer();
 });
+// Share one material across all ringside poses. Only the lower half
+// of the wardrobe sheet contains spectators.
+const supporters=await new T.ImageLoader().loadAsync('./assets/models/supporters.jpg');
+const fanAtlas=document.createElement('canvas');
+fanAtlas.width=1536;
+fanAtlas.height=1888;
+const atlas=fanAtlas.getContext('2d');
+atlas.drawImage(clothMap.image,0,1024,1536,1024,0,0,1536,1024);
+atlas.drawImage(supporters,0,1024,1536,864);
+const fanMap=new T.CanvasTexture(fanAtlas);
+fanMap.flipY=false;
+fanMap.colorSpace=T.SRGBColorSpace;
+
 function readFans(){
  const data=new DataView(packed),models=[];
  let p=0;
@@ -67,7 +80,7 @@ export function stadium(scene,painted,mesh,mat){
    transformed.y+=.042*energy*abs(sin(t*.59))*smoothstep(.18,1.2,position.y);
   `);
  };
- const audience=new T.MeshLambertMaterial({vertexColors:true,map:clothMap});
+ const audience=new T.MeshLambertMaterial({vertexColors:true,map:fanMap});
  audience.onBeforeCompile=crowd.onBeforeCompile;
  let seed=8357;
  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
@@ -120,6 +133,7 @@ export function stadium(scene,painted,mesh,mat){
   box(0,-.29,-3.45,6.9,.52,.09,0x0c1a34);
   for(const y of [-.06,-.49])box(0,y,-3.51,6.96,.025,.04,team,led);
   // Fan seating. Leave aisles clear and turn each person toward the action.
+  const seated=[];
   for(let row=0;row<5;row++){
    const z=-4.79-row*.88,y=-.42+row*.441,span=-z-.43;
    box(0,y-.26,z,span*2,.494,.895,0x111a32);
@@ -139,7 +153,13 @@ export function stadium(scene,painted,mesh,mat){
     if(random()<(row===0?.36:.42))continue;
     const detailed=row<3||random()<.36;
     const pool=detailed?near:extras;
-    const style=Math.floor(random()*pool.length);
+    // Avoid identical poses in adjacent seats and consecutive rows.
+    let style=Math.floor(random()*pool.length);
+    for(let tries=0;tries<pool.length;tries++){
+     if(!seated.some(([person,col,tier])=>person===pool[style]&&Math.abs(x-col)<1.6&&row-tier<2))break;
+     style=(style+1)%pool.length;
+    }
+    seated.push([pool[style],x,row]);
     const fan=pool[style],standing=detailed?fan.standing:[1,3,6].includes(style);
     const scale=.87+random()*.107;
     dummy.position.copy(at(x,y+(standing?.055:.425-.39*scale),z+(standing?.284:-.086)));

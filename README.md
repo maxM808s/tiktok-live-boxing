@@ -124,6 +124,7 @@ node tests/match.mjs
 node tests/tikfinity.mjs
 node tests/security.mjs
 python tests/server_clock.py
+python tests/api_flow.py
 python tests/security_server.py
 ```
 
@@ -136,6 +137,6 @@ See [SECURITY.md](SECURITY.md) for the security review, local trust boundary, an
 
 The fighters use the [Lee Perry-Smith head scan and color map](https://github.com/mrdoob/three.js/tree/r160/examples/models/gltf/LeePerrySmith) by Lee Perry-Smith / Infinite-Realities, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The renderer trims and reshapes the scan for each fighter. Front and profile textures in `portraits.jpg` follow the head as it turns. The outfits and fists use `wardrobe.jpg` and `hands.jpg`. These texture sheets were generated from art direction based on the arena references. All character assets ship with the game. No external modeling service is required at runtime.
 
-The front rows use two textured spectator designs in eight pose and clothing combinations from `spectators.mjs`. The seven lighter background models in `assets/models/stands.bin` include reduced versions of the same credited scan with baked colors. The Blender source script generates seated, standing and cheering poses. To rebuild them from the repository root, run `blender -b --factory-startup --python-exit-code 1 -P tools/build_crowd.py` with Blender 4.3. The game loads the exported meshes directly.
+The front rows use six faces in sixteen pose and clothing combinations from `spectators.mjs`. Meshy generated the reference images for the fitted leather shoes (`oxford.jpg`) and four of the spectator faces (`supporters.jpg`). The 3D shoe geometry, spectator poses and clothing movement are built locally in JavaScript. The seven lighter background models in `assets/models/stands.bin` include reduced versions of the same credited scan with baked colors. The Blender source script generates seated, standing and cheering poses. To rebuild them from the repository root, run `blender -b --factory-startup --python-exit-code 1 -P tools/build_crowd.py` with Blender 4.3. The game loads the exported meshes directly.
 
 The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](vendor/three-LICENSE.txt). The browser smoke test `python tests/arena3d.py` requires Python Playwright and Chromium. It starts a temporary local game server and checks view switching, score synchronization, gift effects, round transitions and WebGL fallback.

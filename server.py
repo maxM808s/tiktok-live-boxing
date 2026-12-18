@@ -12,7 +12,7 @@ from capture_window import launch_capture_window
 
 ROOT = Path(__file__).resolve().parent
 CATALOG = {g['id']: g for g in json.loads((ROOT / 'catalog.json').read_text(encoding='utf-8'))}
-PUBLIC_FILES = {'index.html', 'overlay.html', 'style.css', 'app.js', 'arena3d.mjs', 'boxer.mjs', 'stadium.mjs', 'spectators.mjs', 'assets/models/stands.bin', 'assets/models/head.glb', 'assets/models/hands.jpg', 'assets/models/portraits.jpg', 'assets/models/wardrobe.jpg', 'vendor/three.module.min.js', 'tikfinity.mjs',
+PUBLIC_FILES = {'index.html', 'overlay.html', 'style.css', 'app.js', 'arena3d.mjs', 'boxer.mjs', 'stadium.mjs', 'spectators.mjs', 'assets/models/stands.bin', 'assets/models/head.glb', 'assets/models/oxford.jpg', 'assets/models/supporters.jpg', 'assets/models/hands.jpg', 'assets/models/portraits.jpg', 'assets/models/wardrobe.jpg', 'vendor/three.module.min.js', 'tikfinity.mjs',
                 'gift-rules.mjs', 'security.mjs', 'match.mjs', 'catalog.json'} | {g['image'] for g in CATALOG.values()}
 MAX_BODY = 16384
 MAX_INTEGER = 9007199254740991
@@ -241,17 +241,16 @@ class ArenaHandler(SimpleHTTPRequestHandler):
                 type(self).advance()
                 current = type(self).state
                 if self.path == '/api/command':
-                    type(self).state = validate_state(command(current, data, int(time.time() * 1000), CATALOG))
-                    self.reply(200, {'ok': True, 'clock': 'server', 'state': type(self).state})
-                    return
+                    state = validate_state(command(current, data, int(time.time() * 1000), CATALOG))
                 if current and state['revision'] <= current['revision']:
-                    self.reply(409, {'error': 'Stale state'})
-                    return
-                if current and self.headers.get('X-Boxing-Revision') != str(current['revision']):
-                    self.reply(409, {'error': 'State changed; reload current state', 'clock': 'server', 'state': current})
-                    return
-                type(self).state = state
-            self.reply(200, {'ok': True, 'clock': 'server', 'state': state})
+                    status, body = 409, {'error': 'Stale state'}
+                elif self.path == '/api/state' and current and self.headers.get('X-Boxing-Revision') != str(current['revision']):
+                    status, body = 409, {'error': 'State changed; reload current state', 'clock': 'server', 'state': current}
+                else:
+                    type(self).state = state
+                    status, body = 200, {'ok': True, 'clock': 'server', 'state': state}
+            # A slow response must not hold the match clock or other gifts.
+            self.reply(status, body)
         except (ValueError, TypeError, UnicodeDecodeError, RecursionError, OverflowError):
             self.reply(400, {'error': 'Invalid state'})
         except socket.timeout:

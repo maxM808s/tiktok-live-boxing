@@ -37,7 +37,11 @@ const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel(KEY):nu
 function commit(patch,command){
  if(serverClock&&sendCommand){const keys=["maxHp","arenaView","streamFormat","mode","language","blueName","redName","blueImage","redImage","duration","giftInfoPosition","blueAttackGifts","redAttackGifts","blueHealGift","redHealGift"];sendCommand(command||{type:"settings",patch:Object.fromEntries(keys.filter(key=>Object.hasOwn(patch,key)).map(key=>[key,patch[key]]))});return}
  state=normalizeState({...state,...patch,revision:Math.max(Date.now(),Number(state.revision)+1)});try{localStorage.setItem(KEY,JSON.stringify(state))}catch{log(state.language==="he"?"לא ניתן לשמור בדפדפן":"Browser storage unavailable")}channel?.postMessage(state);publishState(state);renderControls()}
-function sync(next){try{const verified=normalizeState(next);if(verified.revision>=state.revision){state=verified;localize();renderControls()}}catch{log(state.language==="he"?"מצב סנכרון לא תקין נדחה":"Invalid synchronized state rejected")}}
+function sync(next){
+ // An overlay may poll the server before the dashboard's command returns.
+ // Let only the server advance a connected controller's saved revision.
+ if(serverClock&&document.getElementById("save"))return;
+ try{const verified=normalizeState(next);if(verified.revision>=state.revision){state=verified;localize();renderControls()}}catch{log(state.language==="he"?"מצב סנכרון לא תקין נדחה":"Invalid synchronized state rejected")}}
 channel&&(channel.onmessage=e=>sync(e.data));
 window.addEventListener("storage",e=>{if(e.key===KEY)sync(read())});
 const $=id=>document.getElementById(id);
@@ -525,7 +529,16 @@ if($("save"))setInterval(()=>{if(!clockReady||serverClock)return;const patch=tic
 // The local server owns deadlines. Controller commands never overwrite newer rounds.
 (async function relay(){
  const controller=!!$("save");let queue=Promise.resolve(),legacyPublishing=Promise.resolve();
- function adopt(next,force=false){const verified=normalizeState(next);if(!force&&verified.revision<=state.revision)return;state=verified;if(controller)try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}channel?.postMessage(state);renderControls();localize()}
+ function adopt(next,force=false){
+  const verified=normalizeState(next);
+  if(!force&&verified.revision<=state.revision)return;
+  state=verified;
+  if(controller){
+   try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}
+   channel?.postMessage(state);
+  }
+  renderControls();localize();
+ }
  async function readRelay(){const response=await fetch("./api/state",{cache:"no-store",signal:AbortSignal.timeout(2000)});if(!response.ok)throw Error();const body=await response.json();if(body.protocol!==KEY)throw Error();serverClock=body.clock==="server";return body.state===null?null:normalizeState(body.state)}
  try{
  const remote=await readRelay();

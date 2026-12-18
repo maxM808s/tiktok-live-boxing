@@ -1,3 +1,4 @@
+import {waitForState} from './wait-state.mjs';
 // Direct healing controls, label placement, persistence and visual captures.
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
@@ -10,6 +11,7 @@ await d('document.querySelector("[data-tab=setup]").click();document.querySelect
 assert.equal(await d('document.querySelector("#blueHealGift").options.length'),155);
 assert.equal(await d('document.querySelector("#redHealGift").options.length'),155);
 await d('document.querySelector("#blueHealGift").value="5487";document.querySelector("#blueHealGift").dispatchEvent(new Event("change"));document.querySelector("#redHealGift").value="6064";document.querySelector("#redHealGift").dispatchEvent(new Event("change"));document.querySelector("#save").click()');
+await waitForState(d,s=>s.blueHealGift==='5487'&&s.redHealGift==='6064','healing settings not saved');
 assert.equal(await d('JSON.parse(localStorage.getItem("boxing-arena-v1")).blueHealGift'),'5487');
 assert.equal(await d('JSON.parse(localStorage.getItem("boxing-arena-v1")).redHealGift'),'6064');
 // Direct selection keeps the one-assignment-per-gift rule.

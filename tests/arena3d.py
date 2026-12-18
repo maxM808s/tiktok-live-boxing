@@ -64,7 +64,7 @@ def check(browser, base):
     control.select_option('3d')
     for view in (capture, preview):
         view.wait_for_selector('canvas[data-renderer="3d"][data-phase="running"]')
-    assert {'wardrobe.jpg', 'hands.jpg', 'portraits.jpg', 'stands.bin', 'head.glb'} <= textures
+    assert {'wardrobe.jpg', 'oxford.jpg', 'supporters.jpg', 'hands.jpg', 'portraits.jpg', 'stands.bin', 'head.glb'} <= textures
     assert command(type='gift', giftId='5269', count=10)['blueHp'] == 490
     healed = command(type='gift', giftId='6064', count=2)
     assert healed['blueHp'] == 492 and healed['endsAt'] == started['endsAt']
