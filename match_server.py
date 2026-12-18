@@ -4,7 +4,7 @@ import uuid
 
 BREAK_MS = 3000
 MAX_INTEGER = 9007199254740991
-SETTINGS = {'arenaView', 'mode', 'language', 'blueName', 'redName', 'blueImage', 'redImage', 'duration',
+SETTINGS = {'maxHp', 'arenaView', 'mode', 'language', 'blueName', 'redName', 'blueImage', 'redImage', 'duration',
             'giftInfoPosition', 'blueAttackGifts', 'redAttackGifts', 'blueHealGift', 'redHealGift'}
 
 
@@ -14,7 +14,7 @@ def target(mode):
 
 def fresh_round(state, now, new_match=False):
     state.update(phase='running', round=1 if new_match else state['round'] + 1,
-                 blueHp=100, redHp=100, blueVotes=0, redVotes=0, blueCoins=0, redCoins=0,
+                 blueHp=state.get('maxHp', 100), redHp=state.get('maxHp', 100), blueVotes=0, redVotes=0, blueCoins=0, redCoins=0,
                  winner=None, seriesWinner=None, action=None, remaining=state['duration'],
                  remainingMs=state['duration'] * 1000, startedAt=now,
                  endsAt=now + state['duration'] * 1000, nextRoundAt=0)
@@ -23,7 +23,7 @@ def fresh_round(state, now, new_match=False):
 
 
 def reset_match(state):
-    state.update(phase='ready', round=1, blueScore=0, redScore=0, blueHp=100, redHp=100,
+    state.update(phase='ready', round=1, blueScore=0, redScore=0, blueHp=state.get('maxHp', 100), redHp=state.get('maxHp', 100),
                  blueVotes=0, redVotes=0, blueCoins=0, redCoins=0, winner=None,
                  seriesWinner=None, action=None, remaining=state['duration'],
                  remainingMs=state['duration'] * 1000, startedAt=0, endsAt=0, nextRoundAt=0)
@@ -82,11 +82,17 @@ def command(value, data, now, catalog):
         patch = data.get('patch')
         if not isinstance(patch, dict) or not set(patch).issubset(SETTINGS):
             raise ValueError('Invalid settings')
+        maximum = patch.get('maxHp', state.get('maxHp', 100))
+        if type(maximum) is not int or not 1 <= maximum <= 500:
+            raise ValueError('Invalid maximum health')
+        changed = maximum != state.get('maxHp', 100)
+        if changed and state['phase'] not in ('ready', 'finished'):
+            raise ValueError('Reset before changing maximum health')
         old_mode = state['mode']
         if patch.get('mode', old_mode) != old_mode and state['phase'] not in ('ready', 'finished'):
             raise ValueError('Reset before changing mode')
         state.update(patch)
-        if state['mode'] != old_mode:
+        if changed or state['mode'] != old_mode:
             reset_match(state)
         elif state['phase'] in ('ready', 'finished'):
             state.update(remaining=state['duration'], remainingMs=state['duration'] * 1000)
@@ -103,7 +109,7 @@ def command(value, data, now, catalog):
                     if type(power) is not int or not 1 <= power <= MAX_INTEGER:
                         raise ValueError('Invalid coin value')
                     field = (side if healing else 'red' if side == 'blue' else 'blue') + 'Hp'
-                    hp = min(100, max(0, state[field] + (power if healing else -power)))
+                    hp = min(state.get('maxHp', 100), max(0, state[field] + (power if healing else -power)))
                     amount = abs(hp - state[field])
                     state[field] = hp
                     state[side + 'Coins'] = min(MAX_INTEGER, state[side + 'Coins'] + power)

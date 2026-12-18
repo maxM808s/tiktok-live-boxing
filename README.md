@@ -1,6 +1,6 @@
 # 🥊 TikTok LIVE Boxing Arena
 
-A browser-based 2D boxing game for TikTok LIVE, with customizable fighters, a Hebrew/English control dashboard, and a vertical 9:16 overlay for LIVE Studio. Viewers support a fighter through assigned gifts that damage the opponent or heal their fighter.
+A browser-based boxing game for TikTok LIVE with 2D and 3D arena views, customizable fighters, a Hebrew/English control dashboard, and a vertical 9:16 overlay for LIVE Studio. Viewers support a fighter through assigned gifts that damage the opponent or heal their fighter.
 
 TikFinity event handling has been tested with simulated events. Actual TikFinity LIVE gift delivery and Windows LIVE Studio capture still need verification on the streaming computer.
 
@@ -21,9 +21,10 @@ On other systems, run `python server.py` from the project folder and open the da
 Choose **Arena view** above the dashboard preview. The selection applies immediately to the preview and separate capture window, including during a round. Switching views preserves health, points, gift assignments and the timer.
 
 - **2D · Classic** is the default and uses the original artwork.
-- **3D · Auto camera** moves between ringside and overhead shots during play.
+- **3D · Auto camera** moves from ringside to a high angle and then to a rotating view of the whole arena.
 - **3D · Ringside** keeps the camera close to the fighters.
-- **3D · Overhead** looks down at both fighters and their score panels from an elevated angle.
+- **3D · High angle** looks down at the fighters and floor scores from the side.
+- **3D · Overhead** shows the ring, seating and aisles from directly above.
 
 The 3D arena features suited fighters with a high guard. Floating labels show their names and health. The floor panels display each fighter’s name and wins. Gift cards show the action, icon and catalog coin value. Custom names and portraits appear on their scorecards. Portraits do not replace the 3D heads. Set the language and gift panel position in Match setup. The lower-resolution dashboard preview saves graphics capacity for capture.
 
@@ -40,7 +41,9 @@ Rounds last 15–300 seconds and end at the deadline or a knockout. The fighter 
 | Best of 3 | First to two wins becomes champion. Tied rounds continue the series. |
 | Best of 5 | First to three wins becomes champion. Tied rounds continue the series. |
 
-Fresh rounds restore both fighters to 100 health and clear round coin totals while preserving assignments and match points. Round numbers include ties. Automatic transitions continue while the dashboard is in the background, provided the server remains running.
+Set **Match setup → Health per fighter** to a whole number from 1 to 500 and press **Save settings**. Existing configurations start at 100 HP. Reset an active match before changing the limit. Changing it after a match clears the previous result.
+
+Fresh rounds restore both fighters to the selected health limit and clear round coin totals while preserving assignments and match points. Round numbers include ties. Automatic transitions continue while the dashboard is in the background, provided the server remains running.
 
 **Pause** stops the round timer or progression between rounds. **Resume match** continues play. **Reset** clears the match and points while retaining settings. **New match** starts a finished match over. Reset before changing modes during an active match.
 
@@ -58,12 +61,12 @@ Each gift can have only one assignment across the game. Assigning it elsewhere m
 
 - **Damage:** gift coin value × completed gift count, applied to the opponent.
 - **Healing:** gift coin value × completed gift count, restored to the assigned fighter.
-- Health stays between 0 and 100. A 1-coin gift deals 1 damage or restores 1 health.
+- Health stays between 0 and the selected limit. A 1-coin gift deals 1 damage or restores 1 health.
 - Streak gifts apply when the combo completes. Duplicate native gift events are filtered.
 - Unknown and unassigned gifts are ignored. Comments, likes, and follows do not affect gameplay.
 - Gifts received while paused, between rounds, or after a match finishes are ignored rather than carried into the next round.
 
-The overlay labels gifts **Punch / אגרוף** and **Heal / ריפוי**. Use **Punch & healing information position** to place this information at the bottom or above the fighter names, then save settings.
+The overlay labels gifts **Punch / אגרוף** and **Heal / ריפוי**. The scoreboard groups each fighter’s name, wins, gifts and health together. **Punch & healing information position** places the gift row above or below the names inside the scoreboard. Up to four gifts appear per fighter, including the selected healing gift. Additional assignments remain active.
 
 ## Connect TikFinity
 
@@ -119,5 +122,7 @@ See [SECURITY.md](SECURITY.md) for the security review, local trust boundary, an
 ### 3D assets
 
 The fighters use the [Lee Perry-Smith head scan and color map](https://github.com/mrdoob/three.js/tree/r160/examples/models/gltf/LeePerrySmith) by Lee Perry-Smith / Infinite-Realities, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The renderer trims the scan at the collar, reshapes the face for each fighter and adds hair and accessories. Both assets are bundled locally.
+
+The seven spectator models in `assets/models/stands.bin` include reduced versions of the same credited scan with baked colors. The Blender source script generates seated, standing and cheering poses. To rebuild them from the repository root, run `blender -b --factory-startup --python-exit-code 1 -P tools/build_crowd.py` with Blender 4.3. The game loads the exported meshes directly.
 
 The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](vendor/three-LICENSE.txt). The browser smoke test `python tests/arena3d.py` requires Python Playwright and Chromium. It starts a temporary local game server and checks view switching, score synchronization, gift effects, round transitions and WebGL fallback.

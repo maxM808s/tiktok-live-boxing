@@ -28,6 +28,30 @@ def ready(mode='endless'):
 
 
 class ClockTests(unittest.TestCase):
+    def test_health_settings(self):
+        state = server_module.validate_state(ready())
+        self.assertEqual(state['maxHp'], 100)
+        def apply(kind, **fields):
+            nonlocal state
+            state = server_module.validate_state(command(state, dict(type=kind, **fields), 1000, server_module.CATALOG))
+        for value in [0, 501, True, 99.5, '500']:
+            with self.assertRaises(ValueError):
+                apply('settings', patch={'maxHp':value})
+        apply('settings', patch={'maxHp':500, 'redHealGift':'6064'})
+        apply('start')
+        apply('gift', giftId='5655', count=469)
+        self.assertEqual(state['redHp'],31)
+        with self.assertRaises(ValueError):
+            apply('settings', patch={'maxHp':100})
+        apply('gift', giftId='6064', count=550)
+        self.assertEqual((state['redHp'], state['action']['amount']), (500,469))
+        apply('gift', giftId='5655', count=500)
+        self.assertEqual((state['blueScore'], state['redHp']), (1,0))
+        state = clock_tick(state,state['nextRoundAt'])
+        self.assertEqual((state['redHp'],state['blueHp']), (500,500))
+        apply('reset')
+        self.assertEqual(state['maxHp'],500)
+
     def test_win_tie_and_recovery(self):
         s=command(ready(), {'type':'start'}, 1000, server_module.CATALOG)
         s=command(s, {'type':'gift','giftId':'5655','count':100}, 1100, server_module.CATALOG)

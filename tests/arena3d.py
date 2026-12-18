@@ -32,14 +32,22 @@ def check(browser, base):
         assert res.ok, res.text()
         return res.json()['state']
 
+    dashboard.locator('[data-tab="setup"]').click()
+    dashboard.locator('#maxHp').fill('500')
+    dashboard.locator('#save').click()
+    capture.wait_for_selector('canvas[data-max-hp="500"]')
+    dashboard.locator('[data-tab="live"]').click()
     command(type='settings', patch=dict(mode='endless', duration=180, language='he', blueHealGift='6064'))
     started = command(type='start')
+    assert started['blueHp'] == started['redHp'] == 500
     control.select_option('3d')
     for view in (capture, preview):
         view.wait_for_selector('canvas[data-renderer="3d"][data-phase="running"]')
-    assert command(type='gift', giftId='5269', count=10)['blueHp'] == 90
+    assert command(type='gift', giftId='5269', count=10)['blueHp'] == 490
     healed = command(type='gift', giftId='6064', count=2)
-    assert healed['blueHp'] == 92 and healed['endsAt'] == started['endsAt']
+    assert healed['blueHp'] == 492 and healed['endsAt'] == started['endsAt']
+    control.select_option('high')
+    capture.wait_for_selector('canvas[data-camera="high"]')
     control.select_option('overhead')
     capture.wait_for_selector('canvas[data-camera="overhead"]')
     command(type='settings', patch=dict(giftInfoPosition='aboveNames'))
@@ -47,10 +55,12 @@ def check(browser, base):
     assert capture.locator('html').get_attribute('dir') == 'rtl'
     control.select_option('ringside')
     capture.wait_for_selector('canvas[data-camera="ringside"]')
-    won = command(type='gift', giftId='5655', count=100)
+    won = command(type='gift', giftId='5655', count=500)
     assert won['blueScore'] == 1
     capture.wait_for_selector('canvas[data-floor-score="1-0"]')
     capture.wait_for_selector('canvas[data-round="2"][data-phase="running"]')
+    fresh = dashboard.request.get(base+'/api/state').json()['state']
+    assert fresh['blueHp'] == fresh['redHp'] == 500
     control.select_option('2d')
     for view in (preview, capture):
         view.wait_for_selector('canvas[data-renderer="2d"][data-round="2"]')

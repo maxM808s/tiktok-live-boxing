@@ -7,7 +7,7 @@ export const healthWinner=s=>s.blueHp===s.redHp?'draw':s.blueHp>s.redHp?'blue':'
 function freshRound(s,now,round,resetScores=false){
  const duration=s.duration;
  return {phase:'running',round,blueScore:resetScores?0:s.blueScore,redScore:resetScores?0:s.redScore,
-  blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,winner:null,seriesWinner:null,action:null,
+  blueHp:s.maxHp??100,redHp:s.maxHp??100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,winner:null,seriesWinner:null,action:null,
   remaining:duration,remainingMs:duration*1000,startedAt:now,endsAt:now+duration*1000,nextRoundAt:0};
 }
 export function startMatch(s,now=Date.now()){
@@ -19,7 +19,7 @@ export function startMatch(s,now=Date.now()){
  return freshRound(s,now,1,true);
 }
 export function resetMatch(s){
- return {...matchDefaults(),mode:s.mode,phase:'ready',blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,
+ return {...matchDefaults(),mode:s.mode,phase:'ready',blueHp:s.maxHp??100,redHp:s.maxHp??100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,
   remaining:s.duration,remainingMs:s.duration*1000,winner:null,seriesWinner:null,action:null,startedAt:0,endsAt:0};
 }
 export function settleRound(s,winner,now=Date.now()){

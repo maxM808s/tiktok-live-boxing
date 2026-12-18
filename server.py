@@ -12,7 +12,7 @@ from capture_window import launch_capture_window
 
 ROOT = Path(__file__).resolve().parent
 CATALOG = {g['id']: g for g in json.loads((ROOT / 'catalog.json').read_text(encoding='utf-8'))}
-PUBLIC_FILES = {'index.html', 'overlay.html', 'style.css', 'app.js', 'arena3d.mjs', 'boxer.mjs', 'assets/models/head.glb', 'assets/models/skin.jpg', 'vendor/three.module.min.js', 'tikfinity.mjs',
+PUBLIC_FILES = {'index.html', 'overlay.html', 'style.css', 'app.js', 'arena3d.mjs', 'boxer.mjs', 'stadium.mjs', 'assets/models/stands.bin', 'assets/models/head.glb', 'assets/models/skin.jpg', 'vendor/three.module.min.js', 'tikfinity.mjs',
                 'gift-rules.mjs', 'security.mjs', 'match.mjs', 'catalog.json'} | {g['image'] for g in CATALOG.values()}
 MAX_BODY = 16384
 MAX_INTEGER = 9007199254740991
@@ -54,8 +54,11 @@ def validate_state(value):
     if not keys.issubset(value):
         raise ValueError('Missing state fields')
     out = {key: value[key] for key in keys}
+    out['maxHp'] = value.get('maxHp', 100)
+    if not number(out['maxHp'], 1, 500):
+        raise ValueError('Invalid maximum health')
     out['arenaView'] = value.get('arenaView', '2d')
-    if out['arenaView'] not in ('2d', '3d', 'ringside', 'overhead'):
+    if out['arenaView'] not in ('2d', '3d', 'ringside', 'high', 'overhead'):
         raise ValueError('Invalid arena view')
     out['giftInfoPosition'] = value.get('giftInfoPosition', 'bottom')
     if out['giftInfoPosition'] not in ('bottom', 'aboveNames'):
@@ -81,7 +84,7 @@ def validate_state(value):
     for side in ('blue', 'red'):
         if not text(out[side + 'Name'], 26) or not portrait(out[side + 'Image']):
             raise ValueError('Invalid fighter')
-        if not number(out[side + 'Hp'], 0, 100) or not number(out[side + 'Coins'], 0, MAX_INTEGER) or type(out[side + 'Votes']) is not int or out[side + 'Votes'] != 0:
+        if not number(out[side + 'Hp'], 0, out['maxHp']) or not number(out[side + 'Coins'], 0, MAX_INTEGER) or type(out[side + 'Votes']) is not int or out[side + 'Votes'] != 0:
             raise ValueError('Invalid fighter numbers')
         attacks, heal = out[side + 'AttackGifts'], out[side + 'HealGift']
         if not isinstance(attacks, list) or len(attacks) > len(CATALOG) or not isinstance(heal, str):
@@ -100,7 +103,7 @@ def validate_state(value):
     if action is not None:
         if not isinstance(action, dict) or action.get('side') not in ('blue', 'red') or action.get('type') not in ('gift', 'heal'):
             raise ValueError('Invalid action')
-        if not number(action.get('power'), 1, MAX_INTEGER) or not number(action.get('amount'), 0, 100) or not number(action.get('at'), 0, now + 60000):
+        if not number(action.get('power'), 1, MAX_INTEGER) or not number(action.get('amount'), 0, out['maxHp']) or not number(action.get('at'), 0, now + 60000):
             raise ValueError('Invalid action numbers')
         if not isinstance(action.get('giftId'), str) or action['giftId'] not in CATALOG or not text(action.get('name'), 120) or not text(action.get('id'), 200) or not action['id']:
             raise ValueError('Invalid action identity')

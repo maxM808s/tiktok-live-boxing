@@ -46,7 +46,7 @@ export function buildBoxer(scene,blue){
  const mats=new Map(),sphere=new T.SphereGeometry(1,16,12);
  const team=blue?0x0670fb:0xe31736, skin=blue?0xca9275:0xb57b5e;
  const suit=blue?0x151f39:0x19192c,lapel=blue?0x29354b:0x2e293c;
- const hair=blue?0xafafae:0x575259, white=0xf5f6ff, black=0x101321;
+ const hair=blue?0xbbbfc5:0x646069, white=0xf5f6ff, black=0x101321;
  function material(color){
   if(!mats.has(color))mats.set(color,new T.MeshStandardMaterial({color,roughness:color===black?.28:.72}));
   return mats.get(color);
@@ -127,8 +127,9 @@ export function buildBoxer(scene,blue){
   part(parent,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>V(...a))),12,r,6),color);
  }
  const root=group(scene),body=group(root),head=group(body,0,.698,.058);
- const width=blue?.211:.226;
- loft(body,suit,[[-.122,0,0],[-.121,.202,.142],[-.065,.204,.14],[.063,.19,.132],[.095,.187,.134],[.113,.187,.129],[.13,.189,.131],[.27,.213,.149],[.375,.226,.146],[.44,width+.01,.128],[.483,.193,.11],[.512,.115,.095],[.535,.079,.077],[.54,0,0]]);
+ const width=blue?.213:.236;
+ body.scale.set(blue?1:1.08,blue?1:.988,blue?1:1.11);
+ loft(body,suit,[[-.159,0,0],[-.158,.211,.159],[-.152,.212,.158],[-.085,.209,.152],[-.028,.194,.141],[.063,.19,.132],[.095,.187,.134],[.113,.187,.129],[.13,.189,.131],[.27,.213,.149],[.375,.226,.146],[.44,width+.01,.128],[.483,.193,.11],[.512,.115,.095],[.535,.079,.077],[.54,0,0]]);
  oval(body,skin,0,.539,.017,.077,.116,.074);
  loft(body,white,[[.478,.098,.095,.016],[.534,.09,.09,.017],[.55,.081,.084,.018]]);
  panel(body,white,[[0,.158,.145],[-.112,.47,.127],[0,.495,.129],[.112,.47,.127]]);
@@ -142,35 +143,45 @@ export function buildBoxer(scene,blue){
  }
  panel(body,white,[[-.177,.32,.103],[-.145,.341,.122],[-.106,.329,.14],[-.112,.31,.14]]);
  for(const y of [.048,.135])oval(body,0x68606a,0,y,.135,.011,.011,.007);
+ // Tailored jacket vents and edge piping.
+ for(const s of [-1,1]){
+  piping(body,lapel,.0025,[s*.124,-.149,-.129],[s*.119,-.07,-.12],[s*.11,.044,-.107]);
+  piping(body,lapel,.0022,[s*.024,.158,.144],[s*.091,.291,.149],[s*.139,.397,.13]);
+ }
  const face=new T.Mesh(faceGeometry(blue),new T.MeshStandardMaterial({map:skinMap,color:blue?0xffe4d6:0xe4b896,roughness:.79}));
  head.add(face);
- // A swept crown and trimmed temple line follow the scan's cranium.
- const strands=[],shades=[],faces=[],n=112;
- for(let row=0;row<=14;row++)for(let j=0;j<n;j++){
-  const a=j*2*Math.PI/n,f=Math.cos(a),s=Math.sin(a);
-  const temple=Math.exp(-(((f-.59)/.26)**2));
-  const edge=1.59-.47*f-.15*f*f-.21*temple+(blue ? .08*s : -.16*f);
-  const theta=row/14*edge;
-  const volume=blue ? .016+.012*f-.009*s : .002;
-  const shade=.83+.091*Math.sin(39*a+theta*4)+.083*Math.cos(29*a+theta*3)-.22*row/14;
-  shades.push(shade,shade,shade);
-  const ridge=.00082*Math.sin(27*a+theta*6)*Math.sin(theta);
-  strands.push(((blue?.109:.11)+ridge)*s*Math.sin(theta)+(blue?.01:0)*Math.cos(theta),
-   .019+(.14+volume+ridge)*Math.cos(theta),-.018+(.142+ridge)*f*Math.sin(theta));
-  const a0=row*n+j,b=row*n+(j+1)%n;
-  if(row)faces.push(a0-n,a0,b,b,b-n,a0-n);
+ // Form the hairline directly on the scan. The part, crown and nape have
+ // different lengths, with color streaks swept back from the forehead.
+ const base=face.geometry,scalp=base.getAttribute('position').clone();
+ const colors=[],triangles=[],coverage=[];
+ for(let i=0;i<scalp.count;i++){
+  const x=scalp.getX(i),y=scalp.getY(i),z=scalp.getZ(i);
+  const temple=Math.exp(-(((z-.057)/.024)**2));
+  const hairline=-.029+.073*smooth((z+.087)/.08)+.048*smooth((z-.028)/.051)
+   +.016*temple+(blue?.077*x:.025*smooth((z+.03)/.13));
+  const density=smooth((y-hairline+.014)/.024);
+  coverage.push(y-hairline);
+  const wave=Math.sin((x*1.3+z*.65+y)*428);
+  const tint=(blue?.77:.57)+.109*wave+.18*temple-.12*smooth(-z*9);
+  colors.push(tint,tint,tint);
+  const length=density*(blue?.014:.006)+.0018;
+  const lift=blue?smooth((y-.072)/.058)*.017:0;
+  const normal=V().fromBufferAttribute(base.attributes.normal,i).normalize();
+  scalp.setXYZ(i,x+normal.x*length-lift*.65,y+normal.y*length+lift,z+normal.z*length-lift*.28);
  }
- const cap=new T.BufferGeometry();cap.setAttribute('position',new T.Float32BufferAttribute(strands,3));cap.setIndex(faces);cap.computeVertexNormals();
- cap.setAttribute('color',new T.Float32BufferAttribute(shades,3));
+ const index=base.index.array;
+ for(let i=0;i<index.length;i+=3){
+  const a=index[i],b=index[i+1],c=index[i+2];
+  if(coverage[a]+coverage[b]+coverage[c]>0)triangles.push(a,b,c);
+ }
+ const cap=new T.BufferGeometry();
+ cap.setAttribute('position',scalp);cap.setIndex(triangles);cap.computeVertexNormals();
+ cap.setAttribute('color',new T.Float32BufferAttribute(colors,3));
  const crown=part(head,cap,hair);
- crown.material=crown.material.clone();
- crown.material.side=T.DoubleSide;crown.material.vertexColors=true;
- // Taper the temple hair above the ear.
+ crown.material.vertexColors=true;
+ crown.material.side=T.DoubleSide;
  for(const s of [-1,1]){
-  piping(head,hair,.006,[s*.097,.009,.025],[s*.095,.047,.038],[s*.078,.075,.049]);
- }
- for(const s of [-1,1]){
-  oval(head,hair,s*.095,.037,.019,.012,.038,.026,s*.11);
+  piping(head,hair,.004,[s*.093,.009,.026],[s*.092,.037,.033],[s*.081,.067,.045]);
   if(!blue){
    const lens=new T.Mesh(new T.TorusGeometry(.031,.0028,5,24),material(black));
    lens.scale.set(1.18,.78,1);lens.position.set(.047*s,.006,.119);head.add(lens);
@@ -185,6 +196,8 @@ export function buildBoxer(scene,blue){
   loft(foot,0x0b0a10,[[.008,0,0],[.009,.067,.165,.049],[.032,.069,.167,.049],[.035,0,0]]);
   loft(foot,black,[[.03,.067,.161,.049],[.057,.066,.157,.048],[.078,.062,.137,.033],[.096,.058,.104,.003],[.14,.054,.065,-.016],[.145,0,0]]);
   for(let i=0;i<4;i++)oval(foot,0x35313c,0,.107-i*.005,.073+i*.012,.029,.003,.003);
+  piping(foot,0x373443,.0019,[-.059,.05,.135],[0,.082,.142],[.059,.05,.135]);
+  piping(foot,0x292532,.002,[-.059,.038,.103],[0,.035,.206],[.059,.038,.103]);
   // Curled fingers and opposing thumb, with a shirt cuff at the wrist.
   oval(glove,skin,0,0,0,.051,.061,.052);
   for(let i=0;i<4;i++){
@@ -195,40 +208,65 @@ export function buildBoxer(scene,blue){
   limbs.push({s,foot,glove,arm,knee:V(),elbow:V(),leg:cloth(root,true),sleeve:cloth(body,false),cuff:segment(body,white,.045,.044)});
  }
  const sign=blue?1:-1;
- return function pose(time,attack,recoil,down,win,variation,shoes,mark){
-  const beat=time*4.2+(blue?0:2.7),bob=Math.sin(beat),step=Math.sin(beat*.46);
-  const fall=smooth(down),rise=smooth(win);
-  const punchSide=variation%2?1:-1;
-  root.position.set(-sign*(.622+.03*step-.124*attack+.125*recoil+.12*fall),0,.065*Math.cos(beat*.5));
-  root.rotation.y=sign*1.37;
-  const hip=.882+.017*bob-.056*attack-.025*recoil;
-  body.position.set(0,hip*(1-fall)+.19*fall,.036*step+.102*attack-.09*recoil+.05*fall);
-  body.rotation.set(.185+.028*bob+.085*attack-.35*recoil-1.69*fall-.13*rise,
-   -.13*sign+sign*.32*attack-punchSide*.25*attack,.052*step+.102*recoil,'YXZ');
-  head.rotation.set(-.058-.32*recoil+.049*bob,-body.rotation.y*.68-.115*sign+.32*attack*sign,.07*step-.25*recoil);
+ return function pose(time,attack,recoil,down,win,variation,shoes,mark,wind,heavy){
+  const beat=time*(blue?3.92:4.17)+(blue?0:2.7),bob=Math.sin(beat),step=Math.sin(beat*.47);
+  const fall=smooth(down),rise=smooth(win),upright=1-fall;
+  const style=variation%4,punchSide=style===0?sign:-sign;
+  const hook=style===2,uppercut=style===3;
+  const slip=Math.sin(beat*.64+.2)*.046*upright;
+  const load=wind*(heavy?1:.58);
+  const stagger=(heavy?.138:.075)*recoil;
+  const roll=Math.sin(Math.PI*fall);
+  root.position.set(-sign*(.617+.145*fall),0,0);
+  root.rotation.y=sign*1.36;
+  // Shift weight through the hips before rotating the shoulders. Feet have
+  // separate contact phases so the body can move over a planted lead foot.
+  const hip=(blue?.873:.851)+.022*bob-.036*attack-.067*load-.042*recoil;
+  body.position.set(slip,hip*upright+.182*fall-.042*roll,
+   (.048*step+.155*attack-.052*load-stagger)*upright+.025*fall);
+  const twist=punchSide*(.44*load-.39*attack);
+  body.rotation.set((.216+.036*bob+.115*attack-.36*recoil-.122*rise+.095*load)*upright-1.55*fall,
+   -.172*sign+twist+slip*.9,.068*step*upright+.17*recoil+.115*roll,'YXZ');
+  head.rotation.set(-.093-.34*recoil+.033*bob+.128*load,-body.rotation.y*.7+.15*sign-.31*recoil*sign,.046*step-.225*recoil);
+  body.updateMatrixWorld(true);
   for(const {s,foot,glove,arm,knee,leg,elbow,sleeve,cuff} of limbs){
-   const lead=s===sign, swing=s===punchSide?attack:0;
-   const ankle=V(s*.154,.126+.011*Math.max(0,s*bob),(lead?.26:-.318)+.035*step+.63*fall);
-   foot.position.copy(ankle);foot.position.y-=.133;foot.rotation.y=s*.23;
-   const pelvis=V(s*.119,body.position.y-.028,body.position.z);
+   const lead=s===sign,swing=s===punchSide?attack:0;
+   const shift=lead?attack*.084:-stagger;
+   const heel=lead?Math.max(0,-step)*.07:Math.max(0,step)*.15+.27*attack;
+   const ankle=V(s*.158,.126+heel*.141*upright,(lead?.254:-.312)+shift+.63*fall);
+   foot.position.copy(ankle);foot.position.y-=.133;
+   foot.rotation.set(heel*upright-.38*fall,s*(lead?.13:.48)-twist*.4,0,'YXZ');
+   const pelvis=V(s*.114+body.position.x,body.position.y-.027,body.position.z);
    knee.lerpVectors(pelvis,ankle,.53);
-   knee.z+=.081+.047*attack+.074*(lead?1:0);
-   knee.y+=.12*fall;
+   knee.x+=s*.04;
+   knee.z+=.092+.055*attack+.081*(lead?1:0)+.067*load;
+   knee.y+=.14*roll+.091*fall;
    leg(pelvis,knee,ankle);
    const fist=glove.position;
-   fist.set(s*(.149-.11*swing+.133*rise),.649+.018*lead+.013*bob+.055*swing+.32*rise-.18*recoil,
-    .246+.12*lead+(.47-.12*lead)*swing-.21*rise);
-   fist.y+=(variation%3===2?.126:.07)*swing;
+   const arc=Math.sin(swing*Math.PI);
+   fist.set(s*(.146+.14*rise+.035*load),.631+.028*lead+.017*bob+.323*rise-.13*recoil-.052*load,
+    .242+.085*lead-.19*rise+.026*Math.cos(beat+s)-.062*load);
+   if(swing){
+    const target=body.worldToLocal(V(sign*.39,uppercut?1.525:hook?1.48:1.526,.029));
+    fist.lerp(target,swing);
+    if(hook)fist.x+=s*.247*arc;
+    if(uppercut)fist.y-=.245*arc;
+   }
    fist.lerp(V(s*.49,.084,.041),fall);
-   glove.rotation.set(.34+1.04*swing,0,-s*(.12+.42*rise));
+   glove.rotation.set(.25+(uppercut?.28:1.17)*swing,0,-s*(.14+.42*rise+(hook?.7:0)*swing));
+   // Solve the two-bone reach in shoulder space, keeping the elbow outside
+   // the torso through the arc. The remote game clock controls contact time.
    const shoulder=arm.position;
-   elbow.lerpVectors(shoulder,fist,.49);
-   elbow.y-=.326*(1-swing)*(1-rise);
-   elbow.x+=s*(.047+((variation%3===1)?.108:0)*swing);
-   elbow.z-=.096*(1-swing);
+   const axis=fist.clone().sub(shoulder);
+   const reach=Math.min(.754,axis.length());
+   axis.normalize();fist.copy(shoulder).addScaledVector(axis,reach);
+   const bend=V(s*(.19+(hook?.85:0)*swing),-1,-.09);
+   bend.addScaledVector(axis,-bend.dot(axis)).normalize();
+   const along=(.335**2-.423**2+reach**2)/(2*reach);
+   elbow.copy(shoulder).addScaledVector(axis,along).addScaledVector(bend,Math.sqrt(Math.max(.0001,.335**2-along**2)));
    elbow.lerp(V(s*.45,.325,.008),fall);
    const wrist=fist.clone().lerp(elbow,.21);
-   cuff(wrist,fist.clone().lerp(elbow,.09));
+   cuff(wrist,fist.clone().lerp(elbow,.106));
    sleeve(shoulder,elbow,wrist);
   }
   root.updateMatrixWorld(true);

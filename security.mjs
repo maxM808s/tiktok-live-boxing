@@ -19,7 +19,9 @@ export function createStateValidator(defaults,giftRules){
   const encoded=JSON.stringify(value);if(new TextEncoder().encode(encoded).length>MAX_STATE_BYTES)throw Error('State too large');
   const out={};for(const key of Object.keys(defaults))out[key]=value[key]??defaults[key];
   if(!['en','he'].includes(out.language)||!['ready','running','intermission','paused','finished'].includes(out.phase)||![null,'blue','red','draw'].includes(out.winner))throw Error('Invalid match flags');
-  if('arenaView' in out&&!['2d','3d','ringside','overhead'].includes(out.arenaView))throw Error('Invalid arena view');
+  const maximum=out.maxHp??100;
+  if(!integer(maximum,1,500))throw Error('Invalid maximum health');
+  if('arenaView' in out&&!['2d','3d','ringside','high','overhead'].includes(out.arenaView))throw Error('Invalid arena view');
   if(!['bottom','aboveNames'].includes(out.giftInfoPosition))throw Error('Invalid gift information position');
   if((['ready','running'].includes(out.phase)&&out.winner!==null)||(['finished','intermission'].includes(out.phase)&&out.winner===null))throw Error('Invalid winner');
   if(!MATCH_MODES.includes(out.mode)||!integer(out.round,1,Number.MAX_SAFE_INTEGER)||!integer(out.blueScore,0,Number.MAX_SAFE_INTEGER)||!integer(out.redScore,0,Number.MAX_SAFE_INTEGER)||!integer(out.remainingMs,0,300000)||!integer(out.nextRoundAt,0,now+60000)||![null,'blue','red'].includes(out.seriesWinner))throw Error('Invalid match mode state');
@@ -29,14 +31,14 @@ export function createStateValidator(defaults,giftRules){
   if(out.phase==='intermission'&&(out.blueScore>=winsNeeded(out.mode)||out.redScore>=winsNeeded(out.mode)))throw Error('Series already finished');
   for(const side of ['blue','red']){
    if(!validText(out[side+'Name'])||out[side+'Name'].length>26||!safePortraitURL(out[side+'Image']))throw Error('Invalid fighter');
-   if(!integer(out[side+'Hp'],0,100)||!integer(out[side+'Coins'],0,Number.MAX_SAFE_INTEGER)||out[side+'Votes']!==0)throw Error('Invalid fighter numbers');
+   if(!integer(out[side+'Hp'],0,maximum)||!integer(out[side+'Coins'],0,Number.MAX_SAFE_INTEGER)||out[side+'Votes']!==0)throw Error('Invalid fighter numbers');
   }
   if(!integer(out.duration,15,300)||!integer(out.remaining,0,300)||!integer(out.revision,0,now+60000)||!integer(out.startedAt,0,now+60000)||!integer(out.endsAt,0,now+360000))throw Error('Invalid match numbers');
   if(out.phase==='running'&&(!out.startedAt||!out.endsAt))throw Error('Missing deadline');
   Object.assign(out,giftRules.validate(out));
   if(out.action!==null){
    const a=out.action;
-   if(!record(a)||!['blue','red'].includes(a.side)||!['gift','heal'].includes(a.type)||!integer(a.power,1,Number.MAX_SAFE_INTEGER)||!integer(a.amount,0,100)||!integer(a.at,0,now+60000)||!validText(a.id)||!a.id||a.id.length>200||!validText(a.name)||a.name.length>120||typeof a.giftId!=='string'||!giftRules.gifts.has(a.giftId))throw Error('Invalid action');
+   if(!record(a)||!['blue','red'].includes(a.side)||!['gift','heal'].includes(a.type)||!integer(a.power,1,Number.MAX_SAFE_INTEGER)||!integer(a.amount,0,maximum)||!integer(a.at,0,now+60000)||!validText(a.id)||!a.id||a.id.length>200||!validText(a.name)||a.name.length>120||typeof a.giftId!=='string'||!giftRules.gifts.has(a.giftId))throw Error('Invalid action');
    out.action=Object.fromEntries(['side','type','power','amount','giftId','name','at','id'].map(key=>[key,a[key]]));
   }
   return out;
