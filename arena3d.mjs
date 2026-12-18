@@ -6,6 +6,19 @@ import {buildBoxer} from './boxer.mjs';
 const PI=Math.PI, clamp=x=>Math.max(0,Math.min(1,x));
 function ease(x){x=clamp(x);return x*x*(3-2*x)}
 
+// Use the same clock in the preview and capture, including before the bell.
+// Gifts and short rounds must not restart the move before it reaches the roof.
+function cameraMix(view,now,finish){
+ if(view!=='3d'){
+  const bird=view==='overhead'?1:0;
+  return {high:view==='high'?1:bird,bird,zoom:0};
+ }
+ const t=(now%14000)/1000;
+ // Hold each angle, then descend through the high angle back to ringside.
+ const high=ease((t-3.5)/1.75)*(1-ease((t-12)/2));
+ const bird=ease((t-7.5)/2)*(1-ease((t-11.5)/1.75));
+ return {high:high*(1-finish),bird:bird*(1-finish),zoom:.21*Math.sin(t*PI/7)};
+}
 
 export function createArena({ctx,fighterName,scoreboard,txt,box}){
  const preview=parent!==window;
@@ -127,7 +140,7 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
   if(phase!==s.phase){pausedAt=Date.now();phase=s.phase}
   const now=s.phase==='paused'?pausedAt:Date.now();
-  const time=now/1000,elapsed=(now-s.startedAt)/1000;
+  const time=now/1000;
   const a=s.action,age=a?(now-a.at)/1000:99,attack=a?.type==='gift';
   const heavy=attack&&a.power>=20;
   const contact=heavy?.285:.182;
@@ -135,14 +148,8 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   const punch=attack?ease((age-contact*.36)/(contact*.64))*(1-ease((age-contact-.038)/(heavy?.375:.253))):0;
   const hit=attack?ease((age-contact+.024)/.092)*(1-ease((age-contact-.102)/(heavy?.51:.31))):0;
   const ko=s.blueHp===0||s.redHp===0;
-  const auto=s.arenaView==='3d'&&s.startedAt>0;
-  const cycle=elapsed%24;
-  // Slow dolly, three-quarter crane shot, then a rotating overhead establishing shot.
-  // Ease both ends of each move and return to the fighters on a knockout.
-  const wide=s.arenaView==='overhead';
   const finish=ko?ease((age-contact)/.82):0;
-  const bird=wide?1:auto?ease((cycle-13)/3.7)*(1-ease((cycle-18.2)/4.4))*(1-finish):0;
-  const high=s.arenaView==='high'?1:wide?1:auto?ease((cycle-7)/3.9)*(1-ease((cycle-19)/4.9))*(1-finish):0;
+  const {high,bird,zoom}=cameraMix(s.arenaView,now,finish);
   const overhead=Math.max(high,bird);
   const resized=landscape!==(s.streamFormat==='landscape');
   // On software WebGL, don't queue stale frames behind the previous draw.
@@ -161,7 +168,6 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    scores[0](s.blueScore,fighterName('blue'),overhead);scores[1](s.redScore,fighterName('red'),overhead);
    const wave=Math.sin(time*.285);
    const angle=(.025+.405*wave)*(1-high)+(.43+.135*wave)*high;
-   const zoom=auto?.21*Math.sin(elapsed*.64):0;
    const distance=(landscape?4.57:4.28)+zoom+finish*(landscape?.86:2.11)-(heavy?.11:.041)*hit;
    const orbit=(distance*(1-high)+5.38*high)*(1-bird)+.085*bird;
    const elevation=(1.87+.16*wave)*(1-high)+6.49*high+(landscape?11.55:13.7)*bird;

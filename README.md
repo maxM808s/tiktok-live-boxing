@@ -34,7 +34,7 @@ The YouTube option changes the video layout only. Viewer gifts still come from T
 Choose **Arena view** above the dashboard preview. The selection applies immediately to the preview and separate capture window, including during a round. Switching views preserves health, points, gift assignments and the timer.
 
 - **2D · Classic** is the default and uses the original artwork.
-- **3D · Auto camera** moves from ringside to a high angle and then to a rotating view of the whole arena.
+- **3D · Auto camera** cycles from ringside to a high angle, then overhead and back every 14 seconds. The preview and capture window follow the same cycle, even before the first round. You can join at any angle. A knockout brings the camera back to the fighters for the result.
 - **3D · Ringside** keeps the camera close to the fighters.
 - **3D · High angle** looks down at the fighters and floor scores from the side.
 - **3D · Overhead** shows the ring, seating and aisles from directly above.
@@ -140,4 +140,4 @@ The fighters use the [Lee Perry-Smith head scan and color map](https://github.co
 
 The front rows use six faces in sixteen pose and clothing combinations from `spectators.mjs`. Meshy generated the reference images for the fitted leather shoes (`oxford.jpg`) and four of the spectator faces (`supporters.jpg`). The 3D shoe geometry, spectator poses and clothing movement are built locally in JavaScript. The seven lighter background models in `assets/models/stands.bin` include reduced versions of the same credited scan with baked colors. The Blender source script generates seated, standing and cheering poses. To rebuild them from the repository root, run `blender -b --factory-startup --python-exit-code 1 -P tools/build_crowd.py` with Blender 4.3. The game loads the exported meshes directly.
 
-The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](vendor/three-LICENSE.txt). The browser tests `python tests/untimed.py` and `python tests/arena3d.py` require Python Playwright and Chromium. They start temporary local game servers and check untimed knockouts, view switching, score synchronization, gift effects, round transitions and WebGL fallback.
+The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](vendor/three-LICENSE.txt). The browser tests `python tests/untimed.py`, `python tests/arena3d.py` and `python tests/auto_camera.py` require Python Playwright and Chromium. They start temporary local game servers and check untimed knockouts, automatic camera heights, view switching, score synchronization, gift effects, round transitions and WebGL fallback.
