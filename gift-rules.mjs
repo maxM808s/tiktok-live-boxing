@@ -1,4 +1,12 @@
 // Gift values and images are copied from maxM808s/tiktok-live-battle/catalog.json.
+export const MAX_HP=100000;
+// Optional per-gift cap, as a percentage of maximum health. 0 means no cap.
+export const HIT_LIMITS=[0,10,25,50];
+// Health change for `count` gifts. The cap applies to each single gift, so streaks still add up.
+export function giftEffect(coins,count,maxHp,hitLimit){
+ const perGift=hitLimit?Math.min(coins,Math.max(1,Math.floor(maxHp*hitLimit/100))):coins;
+ return perGift*count;
+}
 export const giftDefaults=()=>({blueAttackGifts:['5655'],redAttackGifts:['5269'],blueHealGift:'',redHealGift:''});
 export function createGiftRules(catalog){
  const gifts=new Map(catalog.map(g=>[String(g.id),g]));

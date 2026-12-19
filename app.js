@@ -1,6 +1,6 @@
 import {roundSeconds,clockText,matchDefaults,startMatch,resetMatch,settleRound,pauseMatch,tickMatch,healthWinner} from "./match.mjs";
 import {createTikFinityAdapter} from "./tikfinity.mjs";
-import {createGiftRules,giftDefaults} from "./gift-rules.mjs";
+import {createGiftRules,giftDefaults,giftEffect} from "./gift-rules.mjs";
 import {createStateValidator,safePortraitURL,safeSocketURL,MAX_STATE_BYTES} from "./security.mjs";
 const catalogResponse=await fetch("./catalog.json");
 if(!catalogResponse.ok)throw Error("Gift library could not load. Restart Start-Boxing.cmd and refresh.");
@@ -12,7 +12,7 @@ const translationsHe=["מרכז השליטה בשידור","אולפן מקומ�
 const originalLabels={};
 
 const KEY="boxing-arena-v1";
-const defaults={maxHp:100,arenaView:"2d",streamFormat:"portrait",language:"en",blueName:"BIBI",redName:"EISENKOT",blueImage:"",redImage:"",duration:60,remaining:60,giftInfoPosition:"bottom",blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:"ready",winner:null,startedAt:0,endsAt:0,action:null,revision:0};
+const defaults={maxHp:100,hitLimit:0,arenaView:"2d",streamFormat:"portrait",language:"en",blueName:"BIBI",redName:"EISENKOT",blueImage:"",redImage:"",duration:60,remaining:60,giftInfoPosition:"bottom",blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:"ready",winner:null,startedAt:0,endsAt:0,action:null,revision:0};
 const normalizeState=createStateValidator(defaults,giftRules);
 function read(){try{
  const raw=localStorage.getItem(KEY)||"{}";if(new TextEncoder().encode(raw).length>MAX_STATE_BYTES)throw Error("State too large");
@@ -35,7 +35,7 @@ let state=read();
 let giftDraft=giftRules.validate(state);
 const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel(KEY):null;
 function commit(patch,command){
- if(serverClock&&sendCommand){const keys=["maxHp","arenaView","streamFormat","mode","language","blueName","redName","blueImage","redImage","duration","giftInfoPosition","blueAttackGifts","redAttackGifts","blueHealGift","redHealGift"];sendCommand(command||{type:"settings",patch:Object.fromEntries(keys.filter(key=>Object.hasOwn(patch,key)).map(key=>[key,patch[key]]))});return}
+ if(serverClock&&sendCommand){const keys=["maxHp","hitLimit","arenaView","streamFormat","mode","language","blueName","redName","blueImage","redImage","duration","giftInfoPosition","blueAttackGifts","redAttackGifts","blueHealGift","redHealGift"];sendCommand(command||{type:"settings",patch:Object.fromEntries(keys.filter(key=>Object.hasOwn(patch,key)).map(key=>[key,patch[key]]))});return}
  state=normalizeState({...state,...patch,revision:Math.max(Date.now(),Number(state.revision)+1)});try{localStorage.setItem(KEY,JSON.stringify(state))}catch{log(state.language==="he"?"לא ניתן לשמור בדפדפן":"Browser storage unavailable")}channel?.postMessage(state);publishState(state);renderControls()}
 function sync(next){
  // An overlay may poll the server before the dashboard's command returns.
@@ -46,13 +46,16 @@ channel&&(channel.onmessage=e=>sync(e.data));
 window.addEventListener("storage",e=>{if(e.key===KEY)sync(read())});
 const $=id=>document.getElementById(id);
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+// Keep large health values readable in the small scoreboard: 12,500 → 12.5K.
+const hpText=n=>n<10000?String(n):(n<100000?(Math.floor(n/100)/10):Math.floor(n/1000))+"K";
 function fighterName(side){const name=state[side+"Name"];return state.language==="he"?({BIBI:"ביבי",EISENKOT:"אייזנקוט"}[name.toUpperCase()]||name):name}
 function log(message){const el=$("log");if(!el)return;const row=document.createElement("div");row.dir="auto";row.textContent=new Date().toLocaleTimeString(state.language==="he"?"he-IL":"en-US")+" "+message;el.prepend(row);while(el.children.length>60)el.lastChild.remove()}
 function action(side,power,type="gift",details={}){
  if(!["blue","red"].includes(side)||!["gift","heal"].includes(type)||!Number.isSafeInteger(power)||power<1||state.phase!=="running")return;
  if(state.mode!=="untimed"&&Date.now()>=state.endsAt){finish();return}
  const healing=type==="heal",target=(healing?side:side==="blue"?"red":"blue")+"Hp";
- const hp=clamp(state[target]+(healing?power:-power),0,state.maxHp),amount=Math.abs(hp-state[target]);
+ const effect=details.coins?giftEffect(details.coins,details.count??1,state.maxHp,state.hitLimit):power;
+ const hp=clamp(state[target]+(healing?effect:-effect),0,state.maxHp),amount=Math.abs(hp-state[target]);
  const patch={[target]:hp,[side+"Coins"]:Math.min(Number.MAX_SAFE_INTEGER,state[side+"Coins"]+power),action:{side,type,power,amount,giftId:details.giftId||"",name:details.name||"",at:Date.now(),id:crypto.randomUUID()}};
  if(!healing&&hp===0)Object.assign(patch,settleRound({...state,...patch},side));
  commit(patch);
@@ -74,8 +77,8 @@ $("streamFormat").value=state.streamFormat;
 $("durationField").hidden=$("duration").disabled=state.mode==="untimed";
 $("formatTag").textContent=state.streamFormat==="landscape"?"16:9":"9:16";
 localize();refreshStats();refreshGiftControls();document.querySelectorAll("[data-test-gift]").forEach(b=>b.disabled=state.phase!=="running");$("start").disabled=["running","intermission"].includes(state.phase);$("pause").disabled=!["running","intermission"].includes(state.phase);$("maxHp").disabled=$("matchMode").disabled=["running","intermission","paused"].includes(state.phase);
-$("start").querySelector("span").textContent=state.language==="he"?(state.phase==="paused"?"המשך משחק":state.phase==="finished"?"משחק חדש":"התחלת משחק"):(state.phase==="paused"?"Resume match":state.phase==="finished"?"New match":"Start match");const status=$("status");if(status&&!status.dataset.connected)status.textContent=state.language==="he"?"מצב הדגמה · אין חיבור לשידור חי":"Demo mode · no live connection"}
-if($("save")){for(const field of ["language","blueName","redName","blueImage","redImage","duration","maxHp","giftInfoPosition","matchMode"]){$(field).value=field==="matchMode"?state.mode:state[field];}
+$("start").querySelector("span").textContent=state.language==="he"?(state.phase==="paused"?"המשך משחק":state.phase==="finished"?"משחק חדש":"התחלת משחק"):(state.phase==="paused"?"Resume match":state.phase==="finished"?"New match":"Start match");refreshBridge()}
+if($("save")){for(const field of ["language","blueName","redName","blueImage","redImage","duration","maxHp","hitLimit","giftInfoPosition","matchMode"]){$(field).value=field==="matchMode"?state.mode:state[field];}
 $("streamFormat").onchange=()=>commit({streamFormat:$("streamFormat").value});
 $("arenaView").onchange=()=>commit({arenaView:$("arenaView").value});
 window.addEventListener("message",e=>{
@@ -83,6 +86,7 @@ window.addEventListener("message",e=>{
 });
 $("save").onclick=()=>{const patch={...giftRules.validate(giftDraft),giftInfoPosition:$("giftInfoPosition").value};for(const f of ["language","blueName","redName","blueImage","redImage"])patch[f]=$(f).value.trim();if(!safePortraitURL(patch.blueImage)||!safePortraitURL(patch.redImage)){log(state.language==="he"?"יש להזין כתובת תמונה תקינה מסוג HTTP(S), ללא פרטי כניסה":"Use valid HTTP(S) portrait URLs without embedded credentials");return}if(!$("maxHp").reportValidity())return;
 if(!$("maxHp").disabled)patch.maxHp=$("maxHp").valueAsNumber;
+patch.hitLimit=Number($("hitLimit").value)||0;
 patch.duration=clamp(Math.round(Number($("duration").value)||60),15,300);patch.blueName=patch.blueName||"BIBI";patch.redName=patch.redName||"EISENKOT";if(["ready","finished"].includes(state.phase)){patch.remaining=state.mode==="untimed"?0:patch.duration;patch.remainingMs=patch.remaining*1000;const mode=$("matchMode").value;if(mode!==state.mode||patch.maxHp!==state.maxHp)Object.assign(patch,resetMatch({...state,...patch,mode}))}$("duration").value=patch.duration;$("blueName").value=patch.blueName;$("redName").value=patch.redName;commit(patch);log(state.language==="he"?"ההגדרות נשמרו":"Settings saved")};
 $("start").onclick=start;$("reset").onclick=reset;$("pause").onclick=pause;
 $("matchMode").onchange=()=>{if(!["ready","finished"].includes(state.phase)){$("matchMode").value=state.mode;return}commit(resetMatch({...state,mode:$("matchMode").value}));log(state.language==="he"?"מצב המשחק נשמר":"Game mode applied")};
@@ -193,7 +197,7 @@ function activateTab(name){tabs.forEach(b=>{const active=b.dataset.tab===name;b.
 tabs.forEach(b=>b.addEventListener("click",()=>activateTab(b.dataset.tab)));
 tabs.forEach((b,i)=>b.addEventListener("keydown",e=>{let next=i;const rtl=state.language==="he";if(e.key==="ArrowRight")next=(i+(rtl?2:1))%3;else if(e.key==="ArrowLeft")next=(i+(rtl?1:2))%3;else if(e.key==="Home")next=0;else if(e.key==="End")next=2;else return;e.preventDefault();activateTab(tabs[next].dataset.tab);tabs[next].focus()}));
 activateTab("live");
-const updateTabLabels=()=>{const he=state.language==="he";document.querySelectorAll("[data-tab-en]").forEach(el=>el.textContent=he?el.dataset.tabHe:el.dataset.tabEn);const badge=$("connectionBadge");if(badge&&!badge.dataset.connected)badge.textContent=he?"● הדגמה":"● DEMO"};
+const updateTabLabels=()=>{const he=state.language==="he";document.querySelectorAll("[data-tab-en]").forEach(el=>el.textContent=he?el.dataset.tabHe:el.dataset.tabEn);refreshBridge()};
 const oldLocalize=localize;
 localize=function(){oldLocalize();updateTabLabels()};
 updateTabLabels();
@@ -438,7 +442,7 @@ function scoreboard(){
    }
   });
   const barY=wide?84:130;
-  text(hp+" / "+state.maxHp,x+10,barY+9,13,ink,"left",65);
+  text(hpText(hp)+" / "+hpText(state.maxHp),x+10,barY+9,13,ink,"left",65);
   const w=inner-82;
   box(x+81,barY,w,9,"#354259",4);
   if(hp)box(x+81+(he?w*(1-ratio):0),barY,w*ratio,9,ratio<=.2?"#ff625d":mint,4);
@@ -559,26 +563,35 @@ if($("save"))setInterval(()=>{if(!clockReady||serverClock)return;const patch=tic
   }
   renderControls();localize();
  }
+ // Give an empty server (first start or restart) this dashboard's match.
+ async function seed(){
+  try{
+   const response=await fetch("./api/state",{method:"POST",headers:{"Content-Type":"application/json","X-Boxing-Request":"1"},body:JSON.stringify(state),signal:AbortSignal.timeout(2000)});
+   if(response.ok){adopt((await response.json()).state,true);return true}
+   const current=await readRelay();if(current){adopt(current,true);return true}
+  }catch{}
+  return false;
+ }
  async function readRelay(){const response=await fetch("./api/state",{cache:"no-store",signal:AbortSignal.timeout(2000)});if(!response.ok)throw Error();const body=await response.json();if(body.protocol!==KEY)throw Error();serverClock=body.clock==="server";return body.state===null?null:normalizeState(body.state)}
  try{
  const remote=await readRelay();
  if(controller&&serverClock){
   sendCommand=command=>{queue=queue.catch(()=>{}).then(async()=>{
-   const response=await fetch("./api/command",{method:"POST",headers:{"Content-Type":"application/json","X-Boxing-Request":"1"},body:JSON.stringify(command),signal:AbortSignal.timeout(3000)});
+   const post=()=>fetch("./api/command",{method:"POST",headers:{"Content-Type":"application/json","X-Boxing-Request":"1"},body:JSON.stringify(command),signal:AbortSignal.timeout(3000)});
+   let response=await post();
+   // A restarted server starts empty. Reload this match into it, then retry the command once.
+   if(!response.ok&&await readRelay().catch(()=>undefined)===null&&await seed())response=await post();
    if(!response.ok)throw Error();const body=await response.json();adopt(body.state);
   }).catch(()=>log(state.language==="he"?"הפעולה לא אושרה בשרת. בדקו שהשרת פועל":"Server did not confirm the action; check the launcher"))};
   if(remote)adopt(remote,true);
-  else{
-   const response=await fetch("./api/state",{method:"POST",headers:{"Content-Type":"application/json","X-Boxing-Request":"1"},body:JSON.stringify(state),signal:AbortSignal.timeout(2000)});
-   if(response.ok)adopt((await response.json()).state,true);else{const current=await readRelay();if(current)adopt(current,true)}
-  }
+  else await seed();
  }else if(controller){
   // Old/static servers retain the browser clock as a development fallback.
   publishState=next=>{const snapshot=JSON.stringify(next);legacyPublishing=legacyPublishing.catch(()=>{}).then(async()=>{const response=await fetch("./api/state",{method:"POST",headers:{"Content-Type":"application/json","X-Boxing-Request":"1"},body:snapshot,signal:AbortSignal.timeout(2000)});if(!response.ok)throw Error()}).catch(()=>log(state.language==="he"?"סנכרון מקומי נכשל":"Local relay sync failed"))};
   if(remote)adopt(remote,true);else publishState(state);
  }else if(remote)adopt(remote,true);
- if(controller){for(const field of ["language","blueName","redName","blueImage","redImage","duration","maxHp","giftInfoPosition","matchMode"])$(field).value=field==="matchMode"?state.mode:state[field];refreshGiftControls(true)}
+ if(controller){for(const field of ["language","blueName","redName","blueImage","redImage","duration","maxHp","hitLimit","giftInfoPosition","matchMode"])$(field).value=field==="matchMode"?state.mode:state[field];refreshGiftControls(true)}
  clockReady=true;
- if(!controller||serverClock){async function poll(){try{const next=await readRelay();if(next)adopt(next)}catch{}setTimeout(poll,120)}poll()}
+ if(!controller||serverClock){async function poll(){try{const next=await readRelay();if(next)adopt(next);else if(controller&&next===null&&await seed())log(state.language==="he"?"השרת הופעל מחדש — המשחק שוחזר":"Server restarted — match restored")}catch{}setTimeout(poll,120)}poll()}
  }catch{clockReady=true}
 })();

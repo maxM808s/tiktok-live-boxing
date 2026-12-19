@@ -1,4 +1,5 @@
 import {MATCH_MODES,winsNeeded} from "./match.mjs";
+import {MAX_HP,HIT_LIMITS} from "./gift-rules.mjs";
 // Validation at every browser input boundary: storage, tab messages and HTTP relay.
 export const MAX_STATE_BYTES=16384;
 const validText=v=>typeof v==='string'&&!/[\uD800-\uDFFF]/u.test(v);
@@ -20,7 +21,8 @@ export function createStateValidator(defaults,giftRules){
   const out={};for(const key of Object.keys(defaults))out[key]=value[key]??defaults[key];
   if(!['en','he'].includes(out.language)||!['ready','running','intermission','paused','finished'].includes(out.phase)||![null,'blue','red','draw'].includes(out.winner))throw Error('Invalid match flags');
   const maximum=out.maxHp??100;
-  if(!integer(maximum,1,500))throw Error('Invalid maximum health');
+  if(!integer(maximum,1,MAX_HP))throw Error('Invalid maximum health');
+  if(!HIT_LIMITS.includes(out.hitLimit??0))throw Error('Invalid damage limit');
   if('streamFormat' in out&&!['portrait','landscape'].includes(out.streamFormat))throw Error('Invalid stream format');
   if('arenaView' in out&&!['2d','3d','ringside','high','overhead'].includes(out.arenaView))throw Error('Invalid arena view');
   if(!['bottom','aboveNames'].includes(out.giftInfoPosition))throw Error('Invalid gift information position');

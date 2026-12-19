@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createTikFinityAdapter} from '../tikfinity.mjs';
-import {createGiftRules,giftDefaults} from '../gift-rules.mjs';
+import {createGiftRules,giftDefaults,giftEffect} from '../gift-rules.mjs';
 const catalog=JSON.parse(await readFile(new URL('../catalog.json',import.meta.url),'utf8'));
 assert.equal(catalog.length,154);
 for(const gift of catalog){assert(Number.isSafeInteger(gift.coins)&&gift.coins>0);await readFile(new URL('../'+gift.image,import.meta.url));}
@@ -14,6 +14,11 @@ assert.equal(rules.resolve('6064',7,settings).power,7,'healing equals coin value
 const expensive=catalog.find(g=>g.coins>100);settings.redAttackGifts.push(expensive.id);
 assert.equal(rules.resolve(expensive.id,2,settings).power,expensive.coins*2,'no old 12 damage or 100 coin cap');
 assert.equal(rules.resolve('999999999',1,settings),null);
+assert.equal(giftEffect(5000,1,1000,0),5000,'no limit keeps 1 coin = 1 HP');
+assert.equal(giftEffect(5000,1,1000,25),250,'a single gift is capped at the chosen share of health');
+assert.equal(giftEffect(5000,3,1000,25),750,'the cap applies per gift, so streaks add up');
+assert.equal(giftEffect(10,4,1000,25),40,'gifts below the cap are unchanged');
+assert.equal(giftEffect(5,1,3,10),1,'the cap never drops below 1 HP');
 assert.equal(rules.resolve(catalog.find(g=>!['5655','5269','6064',expensive.id].includes(g.id)).id,1,settings),null);
 assert.throws(()=>rules.validate({...settings,redHealGift:'5655'}),'one gift cannot affect both sides');
 for(const n of [0,-1,1.5,NaN,100001])assert.throws(()=>rules.resolve('5655',n,settings));

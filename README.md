@@ -55,7 +55,7 @@ Timed rounds last 15–300 seconds and end at the deadline or a knockout. The fi
 | Best of 3 | First to two wins becomes champion. Tied rounds continue the series. |
 | Best of 5 | First to three wins becomes champion. Tied rounds continue the series. |
 
-Set **Match setup → Health per fighter** to a whole number from 1 to 500 and press **Save settings**. Existing configurations start at 100 HP. Reset an active match before changing the limit. Changing it after a match clears the previous result.
+Set **Match setup → Health per fighter** to a whole number from 1 to 100,000 and press **Save settings**. Higher health lets rounds survive big gifts; large values appear shortened on the scoreboard (for example 87.6K). Existing configurations start at 100 HP. Reset an active match before changing the limit. Changing it after a match clears the previous result.
 
 Fresh rounds restore both fighters to the selected health limit and clear round coin totals while preserving assignments and match points. Round numbers include ties. Automatic transitions continue while the dashboard is in the background, provided the server remains running.
 
@@ -76,6 +76,7 @@ Each gift can have only one assignment across the game. Assigning it elsewhere m
 - **Damage:** gift coin value × completed gift count, applied to the opponent.
 - **Healing:** gift coin value × completed gift count, restored to the assigned fighter.
 - Health stays between 0 and the selected limit. A 1-coin gift deals 1 damage or restores 1 health.
+- **Max damage per gift** (Match setup) optionally caps each single gift at 50%, 25% or 10% of health, so one big gift cannot end a round alone. The cap applies per gift, so streaks still add up, and it applies to healing too. Coin totals always show the real gift value. The default is **No limit**.
 - Streak gifts apply when the combo completes. Duplicate native gift events are filtered.
 - Unknown and unassigned gifts are ignored. Comments, likes, and follows do not affect gameplay.
 - Gifts received while paused, between rounds, or after a match finishes are ignored rather than carried into the next round.
@@ -110,6 +111,7 @@ Built-in Bibi and Eisenkot fighters have distinct arcade designs. Match setup su
 
 - **Launcher closes or Python is missing:** install Python 3 and enable **Add Python to PATH**, then run the launcher again.
 - **Port already in use:** close the previous arena server before restarting.
+- **Server closed during a match:** start it again. An open dashboard reloads the current match into the server automatically and logs "Server restarted — match restored".
 - **Overlay is stale or rounds stop advancing:** ensure the current `server.py` is running, refresh the dashboard and overlay, and check that both use the same address and port.
 - **Gifts have no effect:** check TikFinity's connection, saved gift assignments, and that a round is running. Streak gifts must complete before applying. Healing has no visible effect at full health.
 - **Capture window does not open:** allow popups or use the browser-source URL. Confirm Edge or Chrome is installed for the dedicated Windows app window.

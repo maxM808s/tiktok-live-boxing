@@ -78,7 +78,7 @@ class ClockTests(unittest.TestCase):
         def apply(kind, **fields):
             nonlocal state
             state = server_module.validate_state(command(state, dict(type=kind, **fields), 1000, server_module.CATALOG))
-        for value in [0, 501, True, 99.5, '500']:
+        for value in [0, 100001, True, 99.5, '500']:
             with self.assertRaises(ValueError):
                 apply('settings', patch={'maxHp':value})
         apply('settings', patch={'maxHp':500, 'redHealGift':'6064'})
@@ -95,6 +95,32 @@ class ClockTests(unittest.TestCase):
         self.assertEqual((state['redHp'],state['blueHp']), (500,500))
         apply('reset')
         self.assertEqual(state['maxHp'],500)
+
+    def test_damage_limit(self):
+        state = server_module.validate_state(ready())
+        self.assertEqual(state['hitLimit'], 0)
+        def apply(kind, **fields):
+            nonlocal state
+            state = server_module.validate_state(command(state, dict(type=kind, **fields), 1000, server_module.CATALOG))
+        for value in [5, 100, True, '25', None]:
+            with self.assertRaises(ValueError):
+                apply('settings', patch={'hitLimit': value})
+        expensive = next(g for g in server_module.CATALOG.values() if g['coins'] >= 1000)
+        apply('settings', patch={'maxHp': 1000, 'hitLimit': 25, 'blueAttackGifts': ['5655', expensive['id']], 'redHealGift': '6064'})
+        apply('start')
+        apply('gift', giftId=expensive['id'])
+        self.assertEqual((state['redHp'], state['action']['amount']), (750, 250))
+        self.assertEqual(state['blueCoins'], expensive['coins'], 'coin totals keep the real gift value')
+        apply('gift', giftId=expensive['id'], count=2)
+        self.assertEqual(state['redHp'], 250, 'the cap applies per gift, so streaks still add up')
+        apply('gift', giftId='5655', count=10)
+        self.assertEqual(state['redHp'], 240, 'gifts below the cap are unchanged')
+        apply('settings', patch={'hitLimit': 0})
+        apply('gift', giftId=expensive['id'])
+        self.assertEqual((state['redHp'], state['blueScore']), (0, 1), 'no limit keeps 1 coin = 1 HP')
+        apply('reset')
+        apply('settings', patch={'maxHp': 100000})
+        self.assertEqual(state['blueHp'], 100000)
 
     def test_win_tie_and_recovery(self):
         s=command(ready(), {'type':'start'}, 1000, server_module.CATALOG)

@@ -7,7 +7,7 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
-from match_server import ENDLESS_MODES, clock_tick, command
+from match_server import ENDLESS_MODES, HIT_LIMITS, MAX_HP, clock_tick, command
 from capture_window import launch_capture_window
 
 ROOT = Path(__file__).resolve().parent
@@ -55,8 +55,11 @@ def validate_state(value):
         raise ValueError('Missing state fields')
     out = {key: value[key] for key in keys}
     out['maxHp'] = value.get('maxHp', 100)
-    if not number(out['maxHp'], 1, 500):
+    if not number(out['maxHp'], 1, MAX_HP):
         raise ValueError('Invalid maximum health')
+    out['hitLimit'] = value.get('hitLimit', 0)
+    if type(out['hitLimit']) is not int or out['hitLimit'] not in HIT_LIMITS:
+        raise ValueError('Invalid damage limit')
     out['streamFormat'] = value.get('streamFormat', 'portrait')
     if out['streamFormat'] not in ('portrait', 'landscape'):
         raise ValueError('Invalid stream format')

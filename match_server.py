@@ -5,8 +5,17 @@ import uuid
 BREAK_MS = 3000
 ENDLESS_MODES = ('endless', 'untimed')
 MAX_INTEGER = 9007199254740991
+MAX_HP = 100000
+# Optional per-gift cap, as a percentage of maximum health. 0 means no cap.
+HIT_LIMITS = (0, 10, 25, 50)
 SETTINGS = {'maxHp', 'arenaView', 'streamFormat', 'mode', 'language', 'blueName', 'redName', 'blueImage', 'redImage', 'duration',
-            'giftInfoPosition', 'blueAttackGifts', 'redAttackGifts', 'blueHealGift', 'redHealGift'}
+            'giftInfoPosition', 'hitLimit', 'blueAttackGifts', 'redAttackGifts', 'blueHealGift', 'redHealGift'}
+
+
+def gift_effect(coins, count, max_hp, hit_limit):
+    """Health change for `count` gifts. The optional cap applies to each single gift, so streaks still add up."""
+    per_gift = min(coins, max(1, max_hp * hit_limit // 100)) if hit_limit else coins
+    return per_gift * count
 
 
 def target(mode):
@@ -91,7 +100,7 @@ def command(value, data, now, catalog):
         if not isinstance(patch, dict) or not set(patch).issubset(SETTINGS):
             raise ValueError('Invalid settings')
         maximum = patch.get('maxHp', state.get('maxHp', 100))
-        if type(maximum) is not int or not 1 <= maximum <= 500:
+        if type(maximum) is not int or not 1 <= maximum <= MAX_HP:
             raise ValueError('Invalid maximum health')
         changed = maximum != state.get('maxHp', 100)
         if changed and state['phase'] not in ('ready', 'finished'):
@@ -118,7 +127,8 @@ def command(value, data, now, catalog):
                     if type(power) is not int or not 1 <= power <= MAX_INTEGER:
                         raise ValueError('Invalid coin value')
                     field = (side if healing else 'red' if side == 'blue' else 'blue') + 'Hp'
-                    hp = min(state.get('maxHp', 100), max(0, state[field] + (power if healing else -power)))
+                    effect = gift_effect(gift['coins'], count, state.get('maxHp', 100), state.get('hitLimit', 0))
+                    hp = min(state.get('maxHp', 100), max(0, state[field] + (effect if healing else -effect)))
                     amount = abs(hp - state[field])
                     state[field] = hp
                     state[side + 'Coins'] = min(MAX_INTEGER, state[side + 'Coins'] + power)
