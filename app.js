@@ -89,31 +89,51 @@ $("matchMode").onchange=()=>{if(!["ready","finished"].includes(state.phase)){$("
 document.querySelectorAll("[data-test-gift]").forEach(b=>b.onclick=()=>{
  const id=$(b.dataset.testGift+"TestGift").value;if(id)applyGift(id);
 });
-let ws=null,received=0;
+let ws=null,received=0,wantedUrl=null,retryTimer=0,retries=0;
+// Stop any automatic reconnect and close the current socket.
+function stopBridge(){wantedUrl=null;clearTimeout(retryTimer);retryTimer=0;retries=0;if(ws){const previous=ws;ws=null;previous.close()}}
 let replayStorage;try{replayStorage=localStorage}catch{}
 const adapter=createTikFinityAdapter({storage:replayStorage,requirePersistence:true}),seen=new Set();
 $("bridgeMode").value="tikfinity";
 $("wsUrl").value="ws://localhost:21213/";
-$("bridgeMode").onchange=()=>{if(ws){const previous=ws;ws=null;previous.close()}received=0;$("wsUrl").value=$("bridgeMode").value==="tikfinity"?"ws://localhost:21213/":"ws://127.0.0.1:8765/";bridgeStatus(false)};
+$("bridgeMode").onchange=()=>{stopBridge();received=0;$("wsUrl").value=$("bridgeMode").value==="tikfinity"?"ws://localhost:21213/":"ws://127.0.0.1:8765/";bridgeStatus(false)};
 refreshBridge=()=>bridgeStatus(ws?.readyState===WebSocket.OPEN);
 function bridgeStatus(connected){
  for(const id of ["status","connectionBadge"]){const el=$(id);el.dataset.connected=connected?"1":"";}
  const native=$("bridgeMode").value==="tikfinity";
- $("bridgeMode").disabled=!!ws;
- $("wsUrl").disabled=!!ws;
+ const reconnecting=!connected&&!!wantedUrl;
+ $("bridgeMode").disabled=!!ws||!!wantedUrl;
+ $("wsUrl").disabled=!!ws||!!wantedUrl;
+ if(reconnecting){
+  $("status").textContent=state.language==="he"?"החיבור נותק · מתחבר מחדש אוטומטית…":"Connection lost · reconnecting automatically…";
+  $("connectionBadge").textContent=state.language==="he"?"● מתחבר מחדש":"● RECONNECTING";
+  $("connect").querySelector("span").textContent=state.language==="he"?"ניתוק":"Disconnect";
+  return;
+ }
  $("status").textContent=state.language==="he"?(connected?(native?"שקע TikFinity מחובר · אירועים שהתקבלו: "+received:"גשר בדיקה מחובר"):"מצב הדגמה · אין חיבור לשידור חי"):(connected?(native?"TikFinity socket connected · events received: "+received:"Test bridge connected"):"Demo mode · no live connection");
  $("connectionBadge").textContent=connected?(native?"● TikFinity":"● TEST BRIDGE"):(state.language==="he"?"● הדגמה":"● DEMO");
  $("connect").querySelector("span").textContent=state.language==="he"?(connected?"ניתוק":native?"חיבור TikFinity":"התחברות"):(connected?"Disconnect":native?"Connect TikFinity":"Connect bridge");
 }
 $("connect").onclick=()=>{
- if(ws){const previous=ws;ws=null;previous.close();bridgeStatus(false);return}
+ if(ws||wantedUrl){stopBridge();bridgeStatus(false);return}
  const url=$("wsUrl").value.trim();
  if(!safeSocketURL(url,{localOnly:$("bridgeMode").value==="tikfinity"})){log(state.language==="he"?"TikFinity דורש כתובת מקומית ללא פרטי כניסה; חיבור מרוחק דורש WSS":"Use a loopback TikFinity URL without credentials; remote test bridges require WSS");return}
+ wantedUrl=url;retries=0;received=0;openBridge(url);
+};
+// Retry with backoff (1s, 2s, 4s … up to 10s) until it connects or the user disconnects.
+function scheduleReconnect(){
+ if(!wantedUrl||retryTimer)return;
+ if(retries===0)log(state.language==="he"?"החיבור לשידור נותק — מתחבר מחדש אוטומטית":"Live connection lost — reconnecting automatically");
+ const delay=Math.min(10000,1000*2**retries);retries++;
+ retryTimer=setTimeout(()=>{retryTimer=0;if(wantedUrl&&!ws)openBridge(wantedUrl)},delay);
+ bridgeStatus(false);
+}
+function openBridge(url){
  try{
- const socket=new WebSocket(url);ws=socket;received=0;bridgeStatus(false);
- socket.onopen=()=>{if(ws===socket){bridgeStatus(true);log($("bridgeMode").value==="tikfinity"?"TikFinity socket connected — awaiting events":"Test bridge connected")}};
- socket.onclose=()=>{if(ws===socket){ws=null;bridgeStatus(false)}};
- socket.onerror=()=>{if(ws===socket)log("Bridge error")};
+ const socket=new WebSocket(url);ws=socket;bridgeStatus(false);
+ socket.onopen=()=>{if(ws===socket){const again=retries>0;retries=0;bridgeStatus(true);log(again?(state.language==="he"?"החיבור חודש":"Reconnected"):$("bridgeMode").value==="tikfinity"?"TikFinity socket connected — awaiting events":"Test bridge connected")}};
+ socket.onclose=()=>{if(ws===socket){ws=null;bridgeStatus(false);scheduleReconnect()}};
+ socket.onerror=()=>{if(ws===socket&&retries===0)log("Bridge error")};
  socket.onmessage=e=>{if(ws!==socket)return;try{
  if(typeof e.data!=="string"||new TextEncoder().encode(e.data).length>262144)throw Error();
  const event=JSON.parse(e.data);
@@ -128,8 +148,8 @@ $("connect").onclick=()=>{
  if(event.id!==undefined){if(typeof event.id!=="string"||event.id.length>128)throw Error();if(seen.has(event.id))return;seen.add(event.id);if(seen.size>1000)seen.delete(seen.values().next().value)}
  applyGift(event.giftId,event.count??1);
  }catch(error){log(error?.code==="REPLAY_STORAGE"?(state.language==="he"?"הגנת שידור חוזר חסומה: אחסון הדפדפן מלא, פגום או לא זמין":"Gift replay protection blocked: browser storage is full, corrupt or unavailable"):(state.language==="he"?"אירוע לא תקין נדחה":"Invalid event rejected"))}};
- }catch{ws=null;bridgeStatus(false);log("Connection failed")}
-};
+ }catch{ws=null;bridgeStatus(false);log("Connection failed");scheduleReconnect()}
+}
 // Recompute connection text when the UI language changes.
 $("language").addEventListener("change",()=>queueMicrotask(()=>bridgeStatus(ws?.readyState===WebSocket.OPEN)));
 }

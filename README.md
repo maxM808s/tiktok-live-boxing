@@ -89,7 +89,7 @@ The overlay labels gifts **Punch / אגרוף** and **Heal / ריפוי**. The s
 3. Use `ws://localhost:21213/`, or the address documented by the installed TikFinity version, and press **Connect TikFinity**.
 4. Start a round and verify an assigned gift changes the correct fighter's health. Test healing while that fighter has missing health and compare the dashboard with the overlay.
 
-A connected socket confirms the connection, not successful live gift scoring. The connection does not automatically reconnect; connect again after restoring TikFinity. See the [TikFinity Event API documentation](https://tikfinity.zerody.one/tiktok/dapi) for its desktop event interface.
+A connected socket confirms the connection, not successful live gift scoring. If the connection drops, the dashboard shows **Reconnecting** and retries automatically (1, 2, 4… up to every 10 seconds) until TikFinity is back or you press **Disconnect**. See the [TikFinity Event API documentation](https://tikfinity.zerody.one/tiktok/dapi) for its desktop event interface.
 
 Use one dashboard as the live controller. Keep its browser storage available and do not clear gift replay history during a stream. If replay protection blocks events, check the dashboard log and [security notes](SECURITY.md). The advanced normalized test bridge is intended for development; use native TikFinity mode with TikFinity Desktop.
 

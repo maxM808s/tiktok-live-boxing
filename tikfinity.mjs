@@ -4,18 +4,21 @@ const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const identifier=v=>(typeof v==='string'&&v.length<=200)||(typeof v==='number'&&Number.isSafeInteger(v))?String(v):'';
 export function createTikFinityAdapter({storage,requirePersistence=false}={}){
  const replayError=message=>Object.assign(new Error(message),{code:'REPLAY_STORAGE'});
- const storageKey='boxing-gift-replay-v1',seen=new Set();let storageError=false;
+ const storageKey='boxing-gift-replay-v1',seen=new Set(),MAX_KEYS=20000,MAX_CHARS=1500000;let storageError=false;
  try{const raw=storage?.getItem(storageKey);if(raw){if(raw.length>1500000)throw Error();const entries=JSON.parse(raw);if(!Array.isArray(entries)||entries.length>40000||entries.some(x=>typeof x!=='string'||x.length>1000))throw Error();entries.forEach(x=>seen.add(x))}}catch{storageError=true}
  function remember(keys){
   if(storageError||requirePersistence&&!storage)throw replayError('Gift replay storage unavailable');
   const duplicate=keys.some(key=>seen.has(key)),additions=keys.filter(key=>!seen.has(key));
   if(!additions.length)return false;
-  if(seen.size+additions.length>40000)throw replayError('Gift replay storage full');
-  const next=[...seen,...additions],encoded=JSON.stringify(next);
-  if(encoded.length>1500000)throw replayError('Gift replay storage full');
-  // Persist before awarding health changes. Never silently discard old identities.
+  // Keep the newest identities only. A full history evicts the oldest keys instead of blocking every later gift.
+  let next=[...seen,...additions];
+  if(next.length>MAX_KEYS)next=next.slice(next.length-MAX_KEYS);
+  let encoded=JSON.stringify(next);
+  while(encoded.length>MAX_CHARS&&next.length>additions.length){next=next.slice(Math.ceil(next.length/10));encoded=JSON.stringify(next)}
+  if(encoded.length>MAX_CHARS)throw replayError('Gift replay storage full');
+  // Persist before awarding health changes.
   if(storage){try{storage.setItem(storageKey,encoded)}catch{throw replayError('Gift replay storage unavailable')}}
-  additions.forEach(key=>seen.add(key));return !duplicate;
+  seen.clear();next.forEach(key=>seen.add(key));return !duplicate;
  }
  return {
   reset(){if(storage)storage.removeItem(storageKey);seen.clear();storageError=false},

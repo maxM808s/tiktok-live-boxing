@@ -36,5 +36,6 @@ assert.throws(()=>createTikFinityAdapter({requirePersistence:true}).receive(gift
 assert.throws(()=>createTikFinityAdapter({storage:{getItem:()=>'{broken',setItem:()=>{}},requirePersistence:true}).receive(gift));
 assert.throws(()=>createTikFinityAdapter({storage:{getItem:()=>null,setItem:()=>{throw Error('quota')}},requirePersistence:true}).receive(gift));
 const full=JSON.stringify(Array.from({length:40000},(_,i)=>'old-'+i));
-assert.throws(()=>createTikFinityAdapter({storage:{getItem:()=>full,setItem:()=>assert.fail('must not evict history')},requirePersistence:true}).receive(gift));
-console.log('PASS: state/URL boundaries, unsafe numbers and assignments, replay shape changes, reload persistence, unavailable/corrupt/full replay storage.');
+let saved;assert.equal(createTikFinityAdapter({storage:{getItem:()=>full,setItem:(_,v)=>{saved=JSON.parse(v)}},requirePersistence:true}).receive(gift).length,1,'a full history still accepts new gifts');
+assert.ok(saved.length<=20000&&!saved.includes('old-0')&&saved.includes('old-39999')&&saved.includes(JSON.stringify(['gift',gift.data.msgId])),'a full history evicts the oldest keys and keeps the newest');
+console.log('PASS: state/URL boundaries, unsafe numbers and assignments, replay shape changes, reload persistence, unavailable/corrupt replay storage and oldest-first eviction.');
