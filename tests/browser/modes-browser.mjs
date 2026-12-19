@@ -8,7 +8,7 @@ const p=await page('/index.html'),e=p.evaluate;
 const state=async()=>{await p.call('Page.bringToFront');return (await(await fetch(base+'/api/state')).json()).state};
 async function until(predicate,message,timeout=8000){const end=Date.now()+timeout;while(Date.now()<end){const s=await state();if(predicate(s)){await delay(200);return s;}await delay(80)}throw Error(message+': '+JSON.stringify(await state()))}
 await p.call('Page.bringToFront');await e('document.querySelector("#reset").click()');await until(s=>s.phase==='ready','initial reset failed');await e('document.querySelector("[data-tab=setup]").click();document.querySelector("#language").value="he";document.querySelector("#language").dispatchEvent(new Event("change"));document.querySelector("#matchMode").value="endless";document.querySelector("#duration").value="15"');
-const catalog=await e('fetch("./catalog.json").then(r=>r.json())'),ko=catalog.find(g=>g.coins>=100).id;
+const catalog=await e('fetch("./data/catalog.json").then(r=>r.json())'),ko=catalog.find(g=>g.coins>=100).id;
 await e(`document.querySelector('#giftSlot').value='blue:gift';document.querySelector('#giftSlot').dispatchEvent(new Event('change'));document.querySelector('[data-gift-id="${ko}"]').click();document.querySelector('#save').click()`);
 await until(s=>s.mode==='endless'&&s.blueAttackGifts.includes(ko),'settings did not save');assert.equal((await state()).mode,'endless');assert.equal((await state()).round,1);
 const overlay=await page('/overlay.html'),o=overlay.evaluate;

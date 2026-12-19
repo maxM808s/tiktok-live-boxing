@@ -1,6 +1,6 @@
 import {spectators} from './spectators.mjs';
 import {clothMap} from './boxer.mjs';
-import * as T from './vendor/three.module.min.js';
+import * as T from '../vendor/three.module.min.js';
 
 // Blender export. Per vertex: rest XYZ + cheering XYZ (signed 1/10000 m),
 // sRGB color and one padding byte. Each mesh ends with triangle indices.

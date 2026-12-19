@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {clockText,roundSeconds,matchDefaults,ROUND_BREAK_MS,startMatch,resetMatch,settleRound,pauseMatch,tickMatch,healthWinner} from '../match.mjs';
+import {clockText,roundSeconds,matchDefaults,ROUND_BREAK_MS,startMatch,resetMatch,settleRound,pauseMatch,tickMatch,healthWinner} from '../../web/js/match.mjs';
 const initial=mode=>({...matchDefaults(),mode,phase:'ready',duration:15,remaining:15,blueHp:100,redHp:100,winner:null,action:null,startedAt:0,endsAt:0});
 const patch=(s,p)=>({...s,...p});
 // An untimed round has no clock even after reloading or resuming.

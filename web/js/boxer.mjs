@@ -1,5 +1,5 @@
 // A local-space rig. Forward is +Z, the floor is Y=0.
-import * as T from './vendor/three.module.min.js';
+import * as T from '../vendor/three.module.min.js';
 const V=(...a)=>new T.Vector3(...a), up=V(0,1,0);
 const sat=x=>Math.max(0,Math.min(1,x));
 function smooth(x){x=sat(x);return x*x*(3-2*x)}

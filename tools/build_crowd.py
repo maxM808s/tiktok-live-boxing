@@ -9,7 +9,7 @@ import bpy
 import bmesh
 from mathutils import Vector as V
 
-folder = Path(__file__).resolve().parents[1] / 'assets/models'
+folder = Path(__file__).resolve().parents[1] / 'web/assets/models'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(folder / 'head.glb'))
 model = next(o for o in bpy.context.scene.objects if o.type == 'MESH')

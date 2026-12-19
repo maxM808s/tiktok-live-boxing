@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createTikFinityAdapter} from '../tikfinity.mjs';
-import {createGiftRules,giftDefaults,giftEffect} from '../gift-rules.mjs';
-const catalog=JSON.parse(await readFile(new URL('../catalog.json',import.meta.url),'utf8'));
+import {createTikFinityAdapter} from '../../web/js/tikfinity.mjs';
+import {createGiftRules,giftDefaults,giftEffect} from '../../web/js/gift-rules.mjs';
+const catalog=JSON.parse(await readFile(new URL('../../web/data/catalog.json',import.meta.url),'utf8'));
 assert.equal(catalog.length,154);
-for(const gift of catalog){assert(Number.isSafeInteger(gift.coins)&&gift.coins>0);await readFile(new URL('../'+gift.image,import.meta.url));}
+for(const gift of catalog){assert(Number.isSafeInteger(gift.coins)&&gift.coins>0);await readFile(new URL('../../web/'+gift.image,import.meta.url));}
 const rules=createGiftRules(catalog),settings={...giftDefaults(),blueHealGift:'6064'};
 assert.deepEqual(rules.validate(settings),settings);
 assert.equal(rules.resolve('5655',1,settings).power,1,'one coin deals one damage');

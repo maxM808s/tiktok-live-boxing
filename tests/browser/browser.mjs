@@ -24,7 +24,7 @@ bridge.on('upgrade',(req,socket)=>{const accept=createHash('sha1').update(req.he
 await new Promise(r=>bridge.listen(0,'127.0.0.1',r));
 const send=event=>{const text=typeof event==='string'?event:JSON.stringify(event);const data=Buffer.from(text);assert(data.length<65536);const header=data.length<126?Buffer.from([0x81,data.length]):Buffer.from([0x81,126,data.length>>8,data.length&255]);bridgeSocket.write(Buffer.concat([header,data]));};
 const p=await page('/index.html'),e=p.evalJS;
-const catalog=await e('fetch("./catalog.json").then(r=>r.json())');
+const catalog=await e('fetch("./data/catalog.json").then(r=>r.json())');
 const five=catalog.find(g=>g.coins===5).id,ten=catalog.find(g=>g.coins===10).id;
 await e('localStorage.clear();location.reload()');await delay(700);
 assert.equal(await e('document.querySelector("#start").disabled'),false);

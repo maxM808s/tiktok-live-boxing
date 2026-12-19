@@ -3,7 +3,7 @@ import shutil
 import threading
 import time
 from playwright.sync_api import sync_playwright
-from arena3d import ArenaHTTPServer, Quiet
+from arena3d import ArenaHTTPServer, Quiet  # also puts server/ and tests/core on the path
 from server_clock import ready
 
 

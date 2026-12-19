@@ -1,6 +1,6 @@
 import {clockText,roundSeconds} from './match.mjs';
 import {stadium} from './stadium.mjs';
-import * as T from './vendor/three.module.min.js';
+import * as T from '../vendor/three.module.min.js';
 import {buildBoxer} from './boxer.mjs';
 
 const PI=Math.PI, clamp=x=>Math.max(0,Math.min(1,x));

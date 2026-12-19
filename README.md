@@ -14,7 +14,7 @@ Requirements: Python 3, a modern browser, and TikFinity Desktop for live gift ev
 4. In **Live control**, press **Start match**. Use the gift simulation controls to check damage and healing before connecting live events.
 5. Keep the server and one dashboard open while streaming. The dashboard receives TikFinity gifts; the server manages round timing and synchronizes the overlay.
 
-On other systems, run `python server.py` from the project folder and open the dashboard URL above. When updating, close the old server before starting the launcher again.
+On other systems, run `python server/server.py` from the project folder and open the dashboard URL above. When updating, close the old server before starting the launcher again.
 
 ## Stream format
 
@@ -113,26 +113,45 @@ Built-in Bibi and Eisenkot fighters have distinct arcade designs. Match setup su
 - **Launcher closes or Python is missing:** install Python 3 and enable **Add Python to PATH**, then run the launcher again.
 - **Port already in use:** close the previous arena server before restarting.
 - **Server closed during a match:** start it again. An open dashboard reloads the current match into the server automatically and logs "Server restarted — match restored".
-- **Overlay is stale or rounds stop advancing:** ensure the current `server.py` is running, refresh the dashboard and overlay, and check that both use the same address and port.
+- **Overlay is stale or rounds stop advancing:** ensure the current `server/server.py` is running, refresh the dashboard and overlay, and check that both use the same address and port.
 - **Gifts have no effect:** check TikFinity's connection, saved gift assignments, and that a round is running. Streak gifts must complete before applying. Healing has no visible effect at full health.
 - **Capture window does not open:** allow popups or use the browser-source URL. Confirm Edge or Chrome is installed for the dedicated Windows app window.
 
 ## Development and security
 
-Core files: `index.html` (dashboard), `overlay.html` (capture overlay), `app.js` (rendering and controls), `style.css`, and `server.py` (local server). Use `server.py` for normal operation and cross-browser synchronization.
+### Project layout
+
+```
+Start-Boxing.cmd      Windows launcher (double-click)
+server/               local server: server.py (HTTP + API), match_server.py (match clock and rules), capture_window.py
+web/                  everything the browser loads; served as the site root, so URLs stay /index.html, /overlay.html
+  index.html          dashboard
+  overlay.html        capture overlay
+  css/style.css
+  js/                 app.js (controls, 2D view), arena3d.mjs (3D view and cameras), boxer.mjs, stadium.mjs,
+                      spectators.mjs, match.mjs, gift-rules.mjs, security.mjs, tikfinity.mjs
+  data/catalog.json   gift catalog
+  assets/             gifts/ (gift icons), models/ (3D meshes and textures)
+  vendor/             Three.js
+tests/core/           fast rule, gift and security tests (Node and Python)
+tests/browser/        Chromium tests
+tools/                Blender crowd builder
+```
+
+Use `server/server.py` for normal operation and cross-browser synchronization.
 
 Core checks require Python 3 and Node.js 22 or newer. Run them from the project folder:
 
 ```sh
-node tests/match.mjs
-node tests/tikfinity.mjs
-node tests/security.mjs
-python tests/server_clock.py
-python tests/api_flow.py
-python tests/security_server.py
+node tests/core/match.mjs
+node tests/core/tikfinity.mjs
+node tests/core/security.mjs
+python tests/core/server_clock.py
+python tests/core/api_flow.py
+python tests/core/security_server.py
 ```
 
-Browser regression scripts are in `tests/` and require a dedicated Chromium debugging session and the server ports specified in each script. Automated tests do not establish actual TikFinity LIVE or Windows capture compatibility.
+Browser regression scripts are in `tests/browser/` and require a dedicated Chromium debugging session and the server ports specified in each script. Automated tests do not establish actual TikFinity LIVE or Windows capture compatibility.
 
 See [SECURITY.md](SECURITY.md) for the security review, local trust boundary, and replay-protection limitations.
 
@@ -141,6 +160,6 @@ See [SECURITY.md](SECURITY.md) for the security review, local trust boundary, an
 
 The fighters use the [Lee Perry-Smith head scan and color map](https://github.com/mrdoob/three.js/tree/r160/examples/models/gltf/LeePerrySmith) by Lee Perry-Smith / Infinite-Realities, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The renderer trims and reshapes the scan for each fighter. Front and profile textures in `portraits.jpg` follow the head as it turns. The outfits and fists use `wardrobe.jpg` and `hands.jpg`. These texture sheets were generated from art direction based on the arena references. All character assets ship with the game. No external modeling service is required at runtime.
 
-The front rows use six faces in sixteen pose and clothing combinations from `spectators.mjs`. Meshy generated the reference images for the fitted leather shoes (`oxford.jpg`) and four of the spectator faces (`supporters.jpg`). The 3D shoe geometry, spectator poses and clothing movement are built locally in JavaScript. The seven lighter background models in `assets/models/stands.bin` include reduced versions of the same credited scan with baked colors. The Blender source script generates seated, standing and cheering poses. To rebuild them from the repository root, run `blender -b --factory-startup --python-exit-code 1 -P tools/build_crowd.py` with Blender 4.3. The game loads the exported meshes directly.
+The front rows use six faces in sixteen pose and clothing combinations from `web/js/spectators.mjs`. Meshy generated the reference images for the fitted leather shoes (`oxford.jpg`) and four of the spectator faces (`supporters.jpg`). The 3D shoe geometry, spectator poses and clothing movement are built locally in JavaScript. The seven lighter background models in `web/assets/models/stands.bin` include reduced versions of the same credited scan with baked colors. The Blender source script generates seated, standing and cheering poses. To rebuild them from the repository root, run `blender -b --factory-startup --python-exit-code 1 -P tools/build_crowd.py` with Blender 4.3. The game loads the exported meshes directly.
 
-The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](vendor/three-LICENSE.txt). The browser tests `python tests/untimed.py`, `python tests/arena3d.py` and `python tests/auto_camera.py` require Python Playwright and Chromium. They start temporary local game servers and check untimed knockouts, automatic camera heights, view switching, score synchronization, gift effects, round transitions and WebGL fallback.
+The 3D view uses [Three.js](https://threejs.org/) 0.160.1 bundled locally under the [MIT license](web/vendor/three-LICENSE.txt). The browser tests `python tests/browser/untimed.py`, `python tests/browser/arena3d.py` and `python tests/browser/auto_camera.py` require Python Playwright and Chromium. They start temporary local game servers and check untimed knockouts, automatic camera heights, view switching, score synchronization, gift effects, round transitions and WebGL fallback.

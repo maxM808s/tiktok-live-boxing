@@ -5,7 +5,9 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server'))
+# Shared fixtures (ready state) live with the core tests.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'core'))
 from server import ArenaHTTPServer, ArenaHandler
 
 

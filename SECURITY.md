@@ -27,7 +27,7 @@ These tests use synthetic local events. They do not authenticate an actual TikTo
 
 ## Remaining trust boundaries
 
-- Run **Start-Boxing.cmd** / `server.py` on loopback only. Do not expose the port through a public reverse proxy, forwarding rule or LAN binding. This is a local control room, not an authenticated multiuser service.
+- Run **Start-Boxing.cmd** / `server/server.py` on loopback only. Do not expose the port through a public reverse proxy, forwarding rule or LAN binding. This is a local control room, not an authenticated multiuser service.
 - Programs/users able to access the local port can construct well-formed requests, and software able to impersonate the local TikFinity endpoint can forge events. Host/Origin checks and the custom header defend browser request boundaries; they are not operating-system isolation or cryptographic proof of a gift.
 - Keep **one dashboard** as the controller. Simultaneous controllers, separate browser profiles running their own adapters, restored browser backups and manually cleared replay history are outside the replay guarantee. Replay persistence is an at-most-once guard, not a transactional payment ledger.
 - Native replay history keeps the newest 20,000 keys within 1.5 million serialized JSON characters; when full, the oldest keys are evicted so later gifts keep scoring. Only a very old event re-sent after thousands of newer ones could pass the check again. It contains provider message IDs and, for combos, sender/gift/group IDs. It stays in local browser storage and is not sent to the state relay. When corrupt/unavailable, native events are rejected and the activity log reports the storage problem. Do not clear this history during an active stream: doing so permits old messages to be replayed. Back it up and clear `boxing-gift-replay-v1` only after ending the old stream and disconnecting its event source.
@@ -38,15 +38,15 @@ These tests use synthetic local events. They do not authenticate an actual TikTo
 ## Run the checks
 
 ```sh
-node tests/security.mjs
-python tests/security_server.py
-node tests/tikfinity.mjs
+node tests/core/security.mjs
+python tests/core/security_server.py
+node tests/core/tikfinity.mjs
 # Start Chromium with its debug port, as in README, then start the hardened test server:
-python server.py --port 8768
+python server/server.py --port 8768
 # Run sequentially; both tests below control their own test tabs on port 8768:
-node tests/security-browser.mjs
-BOXING_RELAY_URL=http://127.0.0.1:8768 node tests/relay.mjs
-# Run tests/browser.mjs against the separate static development fixture at port 8766.
+node tests/browser/security-browser.mjs
+BOXING_RELAY_URL=http://127.0.0.1:8768 node tests/browser/relay.mjs
+# Run tests/browser/browser.mjs against the separate static development fixture at port 8766.
 ```
 
 Use a dedicated headless browser/test profile. The HTTP dummy-file tests never read the user's real `.env` or Git configuration.

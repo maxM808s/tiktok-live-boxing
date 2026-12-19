@@ -9,10 +9,10 @@ import time
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server'))
 import capture_window
 from match_server import BREAK_MS, clock_tick, command
-spec = importlib.util.spec_from_file_location('clock_server', Path(__file__).parents[1] / 'server.py')
+spec = importlib.util.spec_from_file_location('clock_server', Path(__file__).resolve().parents[2] / 'server' / 'server.py')
 server_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server_module)
 

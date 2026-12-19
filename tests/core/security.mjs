@@ -1,10 +1,10 @@
-import {matchDefaults} from '../match.mjs';
+import {matchDefaults} from '../../web/js/match.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createStateValidator,safePortraitURL,safeSocketURL} from '../security.mjs';
-import {createGiftRules,giftDefaults} from '../gift-rules.mjs';
-import {createTikFinityAdapter} from '../tikfinity.mjs';
-const catalog=JSON.parse(await readFile(new URL('../catalog.json',import.meta.url),'utf8'));
+import {createStateValidator,safePortraitURL,safeSocketURL} from '../../web/js/security.mjs';
+import {createGiftRules,giftDefaults} from '../../web/js/gift-rules.mjs';
+import {createTikFinityAdapter} from '../../web/js/tikfinity.mjs';
+const catalog=JSON.parse(await readFile(new URL('../../web/data/catalog.json',import.meta.url),'utf8'));
 const defaults={streamFormat:"portrait",maxHp:100,hitLimit:0,language:'en',blueName:'BIBI',redName:'EISENKOT',blueImage:'',redImage:'',duration:60,remaining:60,giftInfoPosition:'bottom',blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:'ready',winner:null,startedAt:0,endsAt:0,action:null,revision:0};
 const validate=createStateValidator(defaults,createGiftRules(catalog));
 assert.deepEqual(validate(defaults),defaults);

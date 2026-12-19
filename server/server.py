@@ -10,10 +10,15 @@ from urllib.parse import unquote, urlparse
 from match_server import ENDLESS_MODES, HIT_LIMITS, MAX_HP, clock_tick, command
 from capture_window import launch_capture_window
 
-ROOT = Path(__file__).resolve().parent
-CATALOG = {g['id']: g for g in json.loads((ROOT / 'catalog.json').read_text(encoding='utf-8'))}
-PUBLIC_FILES = {'index.html', 'overlay.html', 'style.css', 'app.js', 'arena3d.mjs', 'boxer.mjs', 'stadium.mjs', 'spectators.mjs', 'assets/models/stands.bin', 'assets/models/head.glb', 'assets/models/oxford.jpg', 'assets/models/supporters.jpg', 'assets/models/hands.jpg', 'assets/models/portraits.jpg', 'assets/models/wardrobe.jpg', 'vendor/three.module.min.js', 'tikfinity.mjs',
-                'gift-rules.mjs', 'security.mjs', 'match.mjs', 'catalog.json'} | {g['image'] for g in CATALOG.values()}
+# Everything the browser loads lives in web/. URLs stay at the site root (/overlay.html, /js/app.js …).
+WEB = Path(__file__).resolve().parents[1] / 'web'
+CATALOG = {g['id']: g for g in json.loads((WEB / 'data' / 'catalog.json').read_text(encoding='utf-8'))}
+PUBLIC_FILES = ({'index.html', 'overlay.html', 'css/style.css', 'data/catalog.json', 'vendor/three.module.min.js'}
+                | {'js/' + name for name in ('app.js', 'arena3d.mjs', 'boxer.mjs', 'stadium.mjs', 'spectators.mjs',
+                                              'tikfinity.mjs', 'gift-rules.mjs', 'security.mjs', 'match.mjs')}
+                | {'assets/models/' + name for name in ('stands.bin', 'head.glb', 'oxford.jpg', 'supporters.jpg',
+                                                         'hands.jpg', 'portraits.jpg', 'wardrobe.jpg')}
+                | {g['image'] for g in CATALOG.values()})
 MAX_BODY = 16384
 MAX_INTEGER = 9007199254740991
 
@@ -138,7 +143,7 @@ class ArenaHandler(SimpleHTTPRequestHandler):
         self.connection.settimeout(5)
 
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(ROOT), **kwargs)
+        super().__init__(*args, directory=str(WEB), **kwargs)
 
     def end_headers(self):
         self.send_header('X-Content-Type-Options', 'nosniff')
@@ -195,7 +200,7 @@ class ArenaHandler(SimpleHTTPRequestHandler):
         if name not in PUBLIC_FILES or path not in ('/', '/' + name):
             self.reply(404, {'error': 'Not found'})
             return
-        target = ROOT / name
+        target = WEB / name
         if target.resolve() != target or not target.is_file():
             self.reply(404, {'error': 'Not found'})
             return

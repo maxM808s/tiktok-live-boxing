@@ -24,10 +24,10 @@ assert.equal(await evaluate('localStorage.getItem("boxing-arena-v1")'),original,
 await evaluate('document.querySelector("#blueImage").value="javascript:alert(1)";document.querySelector("#save").click()');
 assert.equal(await evaluate('JSON.parse(localStorage.getItem("boxing-arena-v1")).blueImage'),JSON.parse(original).blueImage,'unsafe URL does not replace an existing portrait');
 assert.equal((await fetch(base+'/.env')).status,404);
-assert.equal((await fetch(base+'/server.py')).status,404);
+assert.equal((await fetch(base+'/server/server.py')).status,404);
 // Test the real native adapter and persistent replay history through WebSocket frames.
 let socket,portraitReferer='not requested';const sockets=new Set();
-const icon=await readFile(new URL('../assets/gifts/5655.webp',import.meta.url));
+const icon=await readFile(new URL('../../web/assets/gifts/5655.webp',import.meta.url));
 const bridge=createServer((req,res)=>{portraitReferer=req.headers.referer;res.writeHead(200,{'Content-Type':'image/webp'});res.end(icon)});
 bridge.on('upgrade',(req,s)=>{const accept=createHash('sha1').update(req.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');s.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+'\r\n\r\n');socket=s;sockets.add(s);s.on('close',()=>sockets.delete(s));s.on('error',()=>{});s.on('data',b=>{if((b[0]&15)===8)s.end(Buffer.from([0x88,0]))})});
 await new Promise(r=>bridge.listen(0,'127.0.0.1',r));const port=bridge.address().port;

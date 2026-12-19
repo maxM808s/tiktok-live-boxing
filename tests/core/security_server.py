@@ -9,8 +9,8 @@ import threading
 import time
 import unittest
 
-sys.path.insert(0, str(Path(__file__).parents[1]))
-spec = importlib.util.spec_from_file_location('arena_server', Path(__file__).parents[1] / 'server.py')
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server'))
+spec = importlib.util.spec_from_file_location('arena_server', Path(__file__).resolve().parents[2] / 'server' / 'server.py')
 arena = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(arena)
 
@@ -19,14 +19,15 @@ class SecurityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
-        arena.ROOT = Path(cls.temp.name).resolve()
-        (arena.ROOT / 'index.html').write_text('<!doctype html><title>fixture</title>')
-        (arena.ROOT / '.env').write_text('SECURITY_TEST_ONLY=not-a-secret')
-        (arena.ROOT / '.git').mkdir()
-        (arena.ROOT / '.git/config').write_text('SECURITY_TEST_ONLY')
-        (arena.ROOT / 'server.py').write_text('SECURITY_TEST_ONLY')
-        (arena.ROOT / 'untrusted.html').write_text('<script>not executed</script>')
-        (arena.ROOT / 'app.js').symlink_to(arena.ROOT / '.env')
+        arena.WEB = Path(cls.temp.name).resolve()
+        (arena.WEB / 'index.html').write_text('<!doctype html><title>fixture</title>')
+        (arena.WEB / '.env').write_text('SECURITY_TEST_ONLY=not-a-secret')
+        (arena.WEB / '.git').mkdir()
+        (arena.WEB / '.git/config').write_text('SECURITY_TEST_ONLY')
+        (arena.WEB / 'server.py').write_text('SECURITY_TEST_ONLY')
+        (arena.WEB / 'untrusted.html').write_text('<script>not executed</script>')
+        (arena.WEB / 'js').mkdir()
+        (arena.WEB / 'js/app.js').symlink_to(arena.WEB / '.env')
         class QuietHandler(arena.ArenaHandler):
             def log_message(self, *args):
                 pass
@@ -63,7 +64,7 @@ class SecurityTests(unittest.TestCase):
         return self.request('/api/state', 'POST', json.dumps(state if state is not None else self.state()), standard)
 
     def test_private_files_and_traversal(self):
-        for path in ('/.env', '/.git/config', '/server.py', '/untrusted.html', '/tests/', '/%2eenv', '/%2e%2e/.env', '//.env', '/app.js'):
+        for path in ('/.env', '/.git/config', '/server.py', '/untrusted.html', '/tests/', '/%2eenv', '/%2e%2e/.env', '//.env', '/js/app.js', '/server/server.py', '/../server/server.py'):
             for method in ('GET', 'HEAD'):
                 with self.subTest(path=path, method=method):
                     self.assertEqual(self.request(path, method)[0], 404)

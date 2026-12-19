@@ -2,7 +2,7 @@ import {roundSeconds,clockText,matchDefaults,startMatch,resetMatch,settleRound,p
 import {createTikFinityAdapter} from "./tikfinity.mjs";
 import {createGiftRules,giftDefaults,giftEffect} from "./gift-rules.mjs";
 import {createStateValidator,safePortraitURL,safeSocketURL,MAX_STATE_BYTES} from "./security.mjs";
-const catalogResponse=await fetch("./catalog.json");
+const catalogResponse=await fetch("./data/catalog.json");
 if(!catalogResponse.ok)throw Error("Gift library could not load. Restart Start-Boxing.cmd and refresh.");
 const giftCatalog=await catalogResponse.json(),giftRules=createGiftRules(giftCatalog);
 let refreshGiftControls=()=>{};

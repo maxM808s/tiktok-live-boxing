@@ -1,4 +1,4 @@
-import * as T from './vendor/three.module.min.js';
+import * as T from '../vendor/three.module.min.js';
 
 // Coordinates are in metres. Atlas positions refer to the second 1024px
 // row of wardrobe.jpg or the 480 × 270 supporter portrait grid. Bake each spectator's two poses once at load time.
