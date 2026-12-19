@@ -1,6 +1,7 @@
 """Loopback-only arena server. Serves an explicit public-file list, never the folder."""
 import argparse
 import json
+import re
 import socket
 import threading
 import time
@@ -15,11 +16,11 @@ WEB = Path(__file__).resolve().parents[1] / 'web'
 CATALOG = {g['id']: g for g in json.loads((WEB / 'data' / 'catalog.json').read_text(encoding='utf-8')) if g['id'] is not None}
 PUBLIC_FILES = ({'index.html', 'overlay.html', 'css/style.css', 'data/catalog.json', 'vendor/three.module.min.js'}
                 | {'js/' + name for name in ('app.js', 'arena3d.mjs', 'boxer.mjs', 'stadium.mjs', 'spectators.mjs',
-                                              'tikfinity.mjs', 'gift-rules.mjs', 'security.mjs', 'match.mjs')}
+                                              'tikfinity.mjs', 'gift-rules.mjs', 'playback.mjs', 'security.mjs', 'match.mjs')}
                 | {'assets/models/' + name for name in ('stands.bin', 'head.glb', 'oxford.jpg', 'supporters.jpg',
                                                          'hands.jpg', 'portraits.jpg', 'wardrobe.jpg')}
-                | {g['image'] for g in CATALOG.values() if g['image'].startswith('assets/gifts/')})
-MAX_BODY = 16384
+                | {g['image'] for g in CATALOG.values() if re.fullmatch(r'assets/gifts/[0-9]+\.webp', g['image'])})
+MAX_BODY = 32768
 MAX_INTEGER = 9007199254740991
 
 
@@ -231,7 +232,7 @@ class ArenaHandler(SimpleHTTPRequestHandler):
         try:
             length = int(self.headers['Content-Length'])
             if not 0 < length <= MAX_BODY:
-                self.reply(413, {'error': 'State exceeds 16 KiB'})
+                self.reply(413, {'error': 'State exceeds 32 KiB'})
                 return
             raw = self.rfile.read(length)
             if len(raw) != length:
@@ -252,6 +253,15 @@ class ArenaHandler(SimpleHTTPRequestHandler):
                 current = type(self).state
                 if self.path == '/api/command':
                     state = validate_state(command(current, data, int(time.time() * 1000), CATALOG))
+                    # A capture window may poll only once during a burst. Retain a
+                    # short history of validated actions, never client-supplied history.
+                    if state['action'] and current['action']:
+                        recent = current.get('previousActions', [])
+                        if state['action']['id'] != current['action']['id']:
+                            cutoff = state['action']['at'] - 2000
+                            recent = [a for a in recent[-4:] + [current['action']] if a['at'] >= cutoff]
+                        if recent:
+                            state['previousActions'] = recent
                 if current and state['revision'] <= current['revision']:
                     status, body = 409, {'error': 'Stale state'}
                 elif self.path == '/api/state' and current and self.headers.get('X-Boxing-Revision') != str(current['revision']):

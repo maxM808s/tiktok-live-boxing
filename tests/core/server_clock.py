@@ -28,6 +28,23 @@ def ready(mode='endless'):
 
 
 class ClockTests(unittest.TestCase):
+    def test_all_catalog_gifts(self):
+        catalog = server_module.CATALOG
+        self.assertEqual(len(catalog), 2384)
+        now = int(time.time()*1000)
+        initial = server_module.validate_state(dict(ready('untimed'), blueAttackGifts=[], redAttackGifts=[]))
+        running = command(initial, dict(type='start', maxHp=100000), now, catalog)
+        for gift_id, gift in catalog.items():
+            event = dict(type='gift', giftId=gift_id)
+            attack = server_module.validate_state(dict(running, blueAttackGifts=[gift_id]))
+            damaged = server_module.validate_state(command(attack, event, now, catalog))
+            self.assertEqual(damaged['redHp'], 100000-gift['coins'], gift_id)
+            self.assertEqual(damaged['action']['amount'], gift['coins'], gift_id)
+            heal = server_module.validate_state(dict(damaged, blueAttackGifts=[], redHealGift=gift_id))
+            restored = server_module.validate_state(command(heal, event, now, catalog))
+            self.assertEqual(restored['redHp'], 100000, gift_id)
+            self.assertEqual(restored['action']['amount'], gift['coins'], gift_id)
+
     def test_untimed_rounds(self):
         state = server_module.validate_state(ready('untimed'))
         now = int(time.time()*1000)

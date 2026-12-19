@@ -9,14 +9,22 @@ export function giftEffect(coins,count,maxHp,hitLimit){
 }
 export const giftDefaults=()=>({blueAttackGifts:['5655'],redAttackGifts:['5269'],blueHealGift:'',redHealGift:''});
 export function createGiftRules(catalog){
- const gifts=new Map(catalog.filter(g=>g.id!=null).map(g=>[String(g.id),g]));
+ const gifts=new Map();
+ const icon=/^(?:https:\/\/maxm808s\.github\.io\/tiktok-live-battle\/)?assets\/gifts\/[0-9]+\.webp$/;
+ for(const g of catalog){
+  if(typeof g.image!=='string'||!icon.test(g.image)||typeof g.name!=='string'||!g.name.trim()||g.name.length>120||
+     !Number.isSafeInteger(g.coins)||g.coins<1||!Number.isSafeInteger(g.coins*100000))throw Error('Invalid gift metadata');
+  if(g.id===null)continue;
+  if(typeof g.id!=='string'||!/^[1-9]\d{0,19}$/.test(g.id)||gifts.has(g.id))throw Error('Invalid or duplicate gift ID');
+  gifts.set(g.id,g);
+ }
  function validate(settings){
   const out={},used=new Set();
   for(const side of ['blue','red']){
    const attacks=settings[side+'AttackGifts'];
-   if(!Array.isArray(attacks)||attacks.length>catalog.length||typeof settings[side+'HealGift']!=='string')throw Error('Invalid gift assignment');
-   for(const id of [...attacks,settings[side+'HealGift']||'']){
-    if(id==='')continue;
+   if(!Array.isArray(attacks)||attacks.length>gifts.size||typeof settings[side+'HealGift']!=='string')throw Error('Invalid gift assignment');
+   const heal=settings[side+'HealGift'];
+   for(const id of heal?[...attacks,heal]:attacks){
     if(typeof id!=='string'||!gifts.has(id)||used.has(id))throw Error('Each gift can have only one assignment');
     used.add(id);
    }
@@ -43,25 +51,41 @@ export function createGiftRules(catalog){
 function giftText(value){
  return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 }
+const names=new WeakMap();
+function searchName(g){
+ if(!names.has(g)){
+  const name=giftText(g.name);
+  names.set(g,{name,joined:name.replaceAll(' ','')});
+ }
+ return names.get(g);
+}
 function giftSearch(raw,catalog){
  const q=raw.trim().toLowerCase().replace(/(\d),(?=\d{3}\b)/g,'$1')
  if(!q)return ()=>0
- if(q.startsWith('name:'))return g=>giftText(g.name).includes(giftText(q.slice(5)))?1:-1
+ if(q.startsWith('name:')){
+  const term=giftText(q.slice(5));
+  return g=>term&&searchName(g).name.includes(term)?1:-1
+ }
  const id=q.match(/^(?:#|id\s*:?\s*)(\d+)$/)
  if(id)return g=>g.id===id[1]?1:-1
- const coinValue=t=>parseFloat(t)*(t.endsWith('k')?1000:1)
- const tier=catalog.some(g=>g.coins===Number(q))
- const named=!tier&&catalog.some(g=>g.name.toLowerCase()===q)
- const match=!named&&q.match(/(?:^|\s)(\d+(?:\.\d+)?k?)(?:\s*[-–]\s*(\d+(?:\.\d+)?k?))?(?:\s*(?:coins?|מטבעות))?(?=\s|$)/)
+ // A bare number is an exact price. Keep bare ID lookup when no such tier exists.
+ if(/^\d+$/.test(q)){
+  const coins=Number(q);
+  if(catalog.some(g=>g.coins===coins))return g=>g.coins===coins?1:-1
+  return g=>g.id===q?1:-1
+ }
+ const coinValue=t=>t.endsWith('k')?Math.round(parseFloat(t)*1000):Number(t)
+ const match=q.match(/(?:^|\s)(\d+(?:\.\d{1,3}k|k)?)(?:\s*(?:coins?|מטבעות))?(?:\s*[-–—]\s*(\d+(?:\.\d{1,3}k|k)?)(?:\s*(?:coins?|מטבעות))?)?(?=\s|$)/)
  const lo=match?coinValue(match[1]):null,hi=match?.[2]?coinValue(match[2]):lo
- if(!named&&/^\d+$/.test(q)&&!tier)return g=>g.id===q?1:-1
  const term=giftText(match?q.replace(match[0],' '):q)
+ // A complete name such as "LIVE FEST 26" includes a number that is not its price.
+ if(match&&term&&catalog.some(g=>g.name.toLowerCase()===q))return g=>g.name.toLowerCase()===q?4:-1
  const compact=term.replaceAll(' ','')
  const words=term.split(' ')
  return g=>{
   if(match&&(g.coins==null||g.coins<lo||g.coins>hi))return -1
   if(!term)return match?0:-1
-  const name=giftText(g.name),joined=name.replaceAll(' ','')
+  const {name,joined}=searchName(g)
   if(joined===compact)return 4
   if(joined.startsWith(compact))return 3
   if(joined.includes(compact))return 2
@@ -70,12 +94,15 @@ function giftSearch(raw,catalog){
  }
 }
 
-export function searchCatalog(catalog,query,filter,order,route){
+export function searchCatalog(catalog,query,filter,order,route=()=>null){
  const rank=giftSearch(query,catalog),results=[]
  for(const g of catalog){
+  if(filter==='ready'&&!g.id)continue
+  if(filter==='preview'&&g.id)continue
+  if(filter==='online'&&g.image.startsWith('assets/'))continue
   if(filter==='local'&&!g.image.startsWith('assets/'))continue
   if(filter==='free'&&(!g.id||route(g.id)))continue
-  if(filter==='used'&&!route(g.id))continue
+  if(filter==='used'&&(!g.id||!route(g.id)))continue
   const score=rank(g)
   if(score>=0)results.push({gift:g,score})
  }

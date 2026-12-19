@@ -8,6 +8,14 @@ const catalog=JSON.parse(await readFile(new URL('../../web/data/catalog.json',im
 const defaults={streamFormat:"portrait",maxHp:100,hitLimit:0,language:'en',blueName:'BIBI',redName:'EISENKOT',blueImage:'',redImage:'',duration:60,remaining:60,giftInfoPosition:'bottom',blueHp:100,redHp:100,blueVotes:0,redVotes:0,blueCoins:0,redCoins:0,...giftDefaults(),...matchDefaults(),phase:'ready',winner:null,startedAt:0,endsAt:0,action:null,revision:0};
 const validate=createStateValidator(defaults,createGiftRules(catalog));
 assert.deepEqual(validate(defaults),defaults);
+const action={id:'a',type:'gift',side:'blue',amount:1,power:1,at:1,giftId:'5655',name:'Rose'};
+for(const previousActions of [true,[{...action,amount:100001}],Array(6).fill(action)]){
+ assert.throws(()=>validate({...defaults,action,previousActions}));
+}
+const allIds=catalog.filter(g=>g.id).map(g=>g.id);
+const large={...defaults,blueAttackGifts:allIds,redAttackGifts:[],action,previousActions:Array(5).fill(action)};
+assert.deepEqual(validate(large),large);
+assert.throws(()=>validate({...defaults,extra:'x'.repeat(32768)}));
 const untimed={...defaults,phase:'running',mode:'untimed',startedAt:1};
 assert.equal(validate(untimed).endsAt,0);
 assert.throws(()=>validate({...untimed,endsAt:1000}));

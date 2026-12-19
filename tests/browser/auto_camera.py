@@ -68,7 +68,7 @@ def check(browser, base):
     cycle, slot = 47500, 9500
     epoch = (int(time.time()*1000)//cycle+1)*cycle
     command(type='settings', patch={'arenaView':'3d'})
-    page.wait_for_selector('canvas[data-renderer="3d"]')
+    page.wait_for_selector('canvas[data-renderer="3d"]', timeout=60000)
     for i, shot in enumerate(['ringside', 'corner', 'high', 'crane', 'corner']):
         sample(epoch + i*slot + 1500, shot)
         sample(epoch + i*slot + 6000, shot)
@@ -80,7 +80,8 @@ def check(browser, base):
     command(type='settings', patch={'arenaView':'overhead'})
     sample(epoch + cycle + 2500, 'overhead')
     # Single-round mode keeps the result on screen while the test samples it.
-    command(type='settings', patch={'arenaView':'3d', 'streamFormat':'landscape', 'mode':'single'})
+    # The server clock stays real while software WebGL samples the synthetic camera clock.
+    command(type='settings', patch={'arenaView':'3d', 'streamFormat':'landscape', 'mode':'single', 'duration':120})
     command(type='start')
     page.wait_for_selector('canvas[width="1920"][data-phase="running"]')
     sample(epoch + cycle + 2*slot + 1500, 'high')

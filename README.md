@@ -10,7 +10,7 @@ Requirements: Python 3, a modern browser, and TikFinity Desktop for live gift ev
 
 1. Download the repository, or pull the latest `main` updates in GitHub Desktop.
 2. On Windows, double-click **Start-Boxing.cmd**. The dashboard opens automatically. If needed, open http://127.0.0.1:8766/index.html.
-3. In **Match setup**, choose fighters, language, round duration, and gift assignments. Press **Save settings**. Game mode selection applies immediately.
+3. In **Match setup**, choose fighters, language, round duration, and gift assignments. Press **Save settings**. Game mode and health changes apply immediately.
 4. In **Live control**, press **Start match**. Use the gift simulation controls to check damage and healing before connecting live events.
 5. Keep the server and one dashboard open while streaming. The dashboard receives TikFinity gifts; the server manages round timing and synchronizes the overlay.
 
@@ -56,7 +56,7 @@ Timed rounds last 15–300 seconds and end at the deadline or a knockout. The fi
 | Best of 3 | First to two wins becomes champion. Tied rounds continue the series. |
 | Best of 5 | First to three wins becomes champion. Tied rounds continue the series. |
 
-Set **Match setup → Health per fighter** to a whole number from 1 to 100,000 and press **Save settings**. Higher health lets rounds survive big gifts; large values appear shortened on the scoreboard (for example 87.6K). Existing configurations start at 100 HP. Reset an active match before changing the limit. Changing it after a match clears the previous result.
+Set **Match setup → Health per fighter** to a whole number from 1 to 100,000. The selected value applies when you start a match. Higher health lets rounds survive big gifts; large values appear shortened on the scoreboard (for example 87.6K). Existing configurations start at 100 HP. Reset an active match before changing the limit. Changing it after a match clears the previous result.
 
 Fresh rounds restore both fighters to the selected health limit and clear round coin totals while preserving assignments and match points. Round numbers include ties. Automatic transitions continue while the dashboard is in the background, provided the server remains running.
 
@@ -68,7 +68,9 @@ The [Battle catalog](https://github.com/maxM808s/tiktok-live-battle) snapshot in
 
 The original 154 icons are local. Extra icons load as needed from Battle on GitHub Pages, so pulling this update adds no image files. Without internet, those pictures may be unavailable. Names, prices and game rules remain local. Future changes to Battle’s catalog require a Boxing catalog refresh.
 
-Search **500** for exactly 500 coins, **500-1k** for a range, **rose 1** for roses costing one coin, or **#5655** for an ID. Use **Ready and unassigned** to hide unavailable gifts. **Show more** expands the list.
+Search **500** for exactly 500 coins, **500-1k** for an inclusive range, or **rose 1** for roses costing one coin. Use **#5655** or **id:5655** for an ID and **name:2025** for a numeric name.
+
+**Availability** lets you view all assignable gifts, unassigned or assigned gifts, preview-only entries, or local or shared artwork. Sort by relevance, name, or coin price. **Show more** adds another page of gifts.
 
 In **Match setup → Gift library & healing**:
 
@@ -83,6 +85,7 @@ Each gift can have only one assignment across the game. Assigning it elsewhere m
 - Health stays between 0 and the selected limit. A 1-coin gift deals 1 damage or restores 1 health.
 - **Max damage per gift** (Match setup) optionally caps each single gift at 50%, 25% or 10% of health, so one big gift cannot end a round alone. The cap applies per gift, so streaks still add up, and it applies to healing too. Coin totals always show the real gift value. The default is **No limit**.
 - Streak gifts apply when the combo completes. Duplicate native gift events are filtered.
+- Health updates immediately. Each overlay queues up to six recent effects so a slower capture window can show the hits. A knockout takes priority. Heavy traffic can skip older visuals without changing the score.
 - Unknown and unassigned gifts are ignored. Comments, likes, and follows do not affect gameplay.
 - Gifts received while paused, between rounds, or after a match finishes are ignored rather than carried into the next round.
 
@@ -133,7 +136,7 @@ web/                  everything the browser loads; served as the site root, so 
   overlay.html        capture overlay
   css/style.css
   js/                 app.js (controls, 2D view), arena3d.mjs (3D view and cameras), boxer.mjs, stadium.mjs,
-                      spectators.mjs, match.mjs, gift-rules.mjs, security.mjs, tikfinity.mjs
+                      spectators.mjs, match.mjs, playback.mjs, gift-rules.mjs, security.mjs, tikfinity.mjs
   data/catalog.json   gift catalog
   assets/             gifts/ (gift icons), models/ (3D meshes and textures)
   vendor/             Three.js
@@ -149,13 +152,14 @@ Core checks require Python 3 and Node.js 22 or newer. Run them from the project 
 ```sh
 node tests/core/match.mjs
 node tests/core/tikfinity.mjs
+node tests/core/playback.mjs
 node tests/core/security.mjs
 python tests/core/server_clock.py
 python tests/core/api_flow.py
 python tests/core/security_server.py
 ```
 
-Browser regression scripts are in `tests/browser/` and require a dedicated Chromium debugging session and the server ports specified in each script. Automated tests do not establish actual TikFinity LIVE or Windows capture compatibility.
+With Chromium and Python Playwright installed, run `python tests/browser/gift_library.py` and `python tests/browser/gift_animation.py`. These start isolated local servers and simulate TikFinity events. The JavaScript browser scripts in `tests/browser/` use a dedicated Chromium debugging session and the server ports specified in each script. Automated tests do not establish actual TikFinity LIVE or Windows capture compatibility.
 
 See [SECURITY.md](SECURITY.md) for the security review, local trust boundary, and replay-protection limitations.
 

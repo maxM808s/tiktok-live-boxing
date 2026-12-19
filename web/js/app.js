@@ -1,3 +1,4 @@
+import {createGiftPlayback} from "./playback.mjs";
 import {roundSeconds,clockText,matchDefaults,startMatch,resetMatch,settleRound,pauseMatch,tickMatch,healthWinner} from "./match.mjs";
 import {createTikFinityAdapter} from "./tikfinity.mjs";
 import {createGiftRules,giftDefaults,giftEffect,searchCatalog} from "./gift-rules.mjs";
@@ -32,6 +33,8 @@ function read(){try{
  return normalizeState(next);
  }catch{return {...defaults}}}
 let state=read();
+const playback=document.getElementById("arena")?createGiftPlayback():null;
+playback?.observe(state,true);
 let giftDraft=giftRules.validate(state);
 const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel(KEY):null;
 function commit(patch,command){
@@ -41,7 +44,7 @@ function sync(next){
  // An overlay may poll the server before the dashboard's command returns.
  // Let only the server advance a connected controller's saved revision.
  if(serverClock&&document.getElementById("save"))return;
- try{const verified=normalizeState(next);if(verified.revision>=state.revision){state=verified;localize();renderControls()}}catch{log(state.language==="he"?"מצב סנכרון לא תקין נדחה":"Invalid synchronized state rejected")}}
+ try{const verified=normalizeState(next);if(verified.revision>=state.revision){state=verified;playback?.observe(state);renderControls()}}catch{log(state.language==="he"?"מצב סנכרון לא תקין נדחה":"Invalid synchronized state rejected")}}
 channel&&(channel.onmessage=e=>sync(e.data));
 window.addEventListener("storage",e=>{if(e.key===KEY)sync(read())});
 const $=id=>document.getElementById(id);
@@ -67,18 +70,38 @@ function applyGift(giftId,count=1){
  if(!event){log(state.language==="he"?"מתנה ללא שיוך התעלמה: "+giftId:"Unassigned/unknown gift ignored: "+giftId);return}
  action(event.side,event.power,event.type,event);
 }
-function start(){const patch=startMatch(state);if(!patch)return;commit(patch,{type:"start"});log(state.language==="he"?"הסיבוב התחיל":"Round started")}
+function start(){
+ const command={type:"start"};
+ if(state.phase==="ready"||state.phase==="finished"){
+  const field=$("maxHp");
+  if(!field.validity.valid){
+   $("tab-setup").click();field.reportValidity();return;
+  }
+  command.maxHp=field.valueAsNumber;
+ }
+ const patch=startMatch({...state,maxHp:command.maxHp??state.maxHp});
+ if(!patch)return;
+ if(command.maxHp!==undefined)patch.maxHp=command.maxHp;
+ commit(patch,command);
+ log(state.language==="he"?"הסיבוב התחיל":"Round started");
+}
 function reset(){commit(resetMatch(state),{type:"reset"});log(state.language==="he"?"המשחק והניקוד אופסו":"Match and scores reset")}
 function finish(){const patch=settleRound(state,healthWinner(state));if(!patch)return;commit(patch);log(state.language==="he"?"הסיבוב הסתיים: "+({blue:state.blueName,red:state.redName,draw:"תיקו"}[patch.winner]):"Round finished: "+patch.winner)}
 function pause(){const patch=pauseMatch(state);if(patch){commit(patch,{type:"pause"});log(state.language==="he"?(patch.phase==="finished"?"המשחק הסתיים":"המשחק הושהה"):(patch.phase==="finished"?"Match finished":"Match paused"))}}
 function modeName(mode){return (state.language==="he"?{single:"סיבוב בודד",endless:"סיבובים אינסופיים על זמן",untimed:"ללא הגבלת זמן",best3:"הטוב מ־3",best5:"הטוב מ־5"}:{single:"Single round",endless:"Endless timed rounds",untimed:"Endless · No timer",best3:"Best of 3",best5:"Best of 5"})[mode]}
-function renderControls(){if(!$("save"))return;$("arenaView").value=state.arenaView;
+function renderControls(){localize();if(!$("save"))return;$("arenaView").value=state.arenaView;
 $("streamFormat").value=state.streamFormat;
 $("durationField").hidden=$("duration").disabled=state.mode==="untimed";
 $("formatTag").textContent=state.streamFormat==="landscape"?"16:9":"9:16";
-localize();refreshStats();refreshGiftControls();document.querySelectorAll("[data-test-gift]").forEach(b=>b.disabled=state.phase!=="running");$("start").disabled=["running","intermission"].includes(state.phase);$("pause").disabled=!["running","intermission"].includes(state.phase);$("maxHp").disabled=$("matchMode").disabled=["running","intermission","paused"].includes(state.phase);
+refreshStats();refreshGiftControls();document.querySelectorAll("[data-test-gift]").forEach(b=>b.disabled=state.phase!=="running");$("start").disabled=["running","intermission"].includes(state.phase);$("pause").disabled=!["running","intermission"].includes(state.phase);$("maxHp").disabled=$("matchMode").disabled=["running","intermission","paused"].includes(state.phase);
 $("start").querySelector("span").textContent=state.language==="he"?(state.phase==="paused"?"המשך משחק":state.phase==="finished"?"משחק חדש":"התחלת משחק"):(state.phase==="paused"?"Resume match":state.phase==="finished"?"New match":"Start match");refreshBridge()}
 if($("save")){for(const field of ["language","blueName","redName","blueImage","redImage","duration","maxHp","hitLimit","giftInfoPosition","matchMode"]){$(field).value=field==="matchMode"?state.mode:state[field];}
+$("maxHp").onchange=()=>{
+ const field=$("maxHp");
+ if(field.disabled||!field.reportValidity()||field.valueAsNumber===state.maxHp)return;
+ const maxHp=field.valueAsNumber;
+ commit({...resetMatch({...state,maxHp}),maxHp},{type:"settings",patch:{maxHp}});
+};
 $("streamFormat").onchange=()=>commit({streamFormat:$("streamFormat").value});
 $("arenaView").onchange=()=>commit({arenaView:$("arenaView").value});
 window.addEventListener("message",e=>{
@@ -181,12 +204,13 @@ refreshStats=stats;setInterval(stats,150);stats();
 
 function localize(){
 const hebrew=state.language==="he";
-document.querySelectorAll("[data-tab-en]").forEach(el=>el.textContent=hebrew?el.dataset.tabHe:el.dataset.tabEn);
+const translate=(el,label)=>{if(el.textContent!==label)el.textContent=label};
+document.querySelectorAll("[data-tab-en]").forEach(el=>translate(el,hebrew?el.dataset.tabHe:el.dataset.tabEn));
 document.documentElement.dataset.format=state.streamFormat;
 document.documentElement.lang=hebrew?"he":"en";
 document.documentElement.dir=hebrew?"rtl":"ltr";
 const arena=$("arena");if(arena){arena.setAttribute("aria-label",state.blueName+": "+state.blueHp+" · "+state.redName+": "+state.redHp);arena.dataset.mode=state.mode;arena.dataset.maxHp=state.maxHp;arena.dataset.giftInfoPosition=state.giftInfoPosition;arena.dataset.round=state.round;arena.dataset.blueScore=state.blueScore;arena.dataset.redScore=state.redScore;arena.dataset.phase=state.phase;arena.dataset.winner=state.winner||"";arena.dataset.clock=serverClock?"server":"browser";arena.setAttribute("aria-description",hebrew?"תוויות אגרוף וריפוי "+(state.giftInfoPosition==="aboveNames"?"מעל שמות המתמודדים":"מתחת לשמות המתמודדים"):"Punch and healing gifts "+(state.giftInfoPosition==="aboveNames"?"above fighter names":"below fighter names"))}
-document.querySelectorAll("[data-i18n]").forEach(el=>{const key=el.dataset.i18n;if(!(key in originalLabels))originalLabels[key]=el.textContent;const n=Number(key.slice(1))-1;el.textContent=hebrew?(translationsHe[n]||originalLabels[key]):originalLabels[key]});
+document.querySelectorAll("[data-i18n]").forEach(el=>{const key=el.dataset.i18n;if(!(key in originalLabels))originalLabels[key]=el.textContent;const n=Number(key.slice(1))-1;translate(el,hebrew?(translationsHe[n]||originalLabels[key]):originalLabels[key])});
 const status=$("status");if(status&&!status.dataset.connected)status.textContent=hebrew?"מצב הדגמה · אין חיבור לשידור חי":"Demo mode · no live connection";refreshBridge();
 }
 
@@ -197,19 +221,15 @@ function activateTab(name){tabs.forEach(b=>{const active=b.dataset.tab===name;b.
 tabs.forEach(b=>b.addEventListener("click",()=>activateTab(b.dataset.tab)));
 tabs.forEach((b,i)=>b.addEventListener("keydown",e=>{let next=i;const rtl=state.language==="he";if(e.key==="ArrowRight")next=(i+(rtl?2:1))%3;else if(e.key==="ArrowLeft")next=(i+(rtl?1:2))%3;else if(e.key==="Home")next=0;else if(e.key==="End")next=2;else return;e.preventDefault();activateTab(tabs[next].dataset.tab);tabs[next].focus()}));
 activateTab("live");
-const updateTabLabels=()=>{const he=state.language==="he";document.querySelectorAll("[data-tab-en]").forEach(el=>el.textContent=he?el.dataset.tabHe:el.dataset.tabEn);refreshBridge()};
-const oldLocalize=localize;
-localize=function(){oldLocalize();updateTabLabels()};
-updateTabLabels();
-localize();
 }
 
 // Gift assignments are drafted locally until Save settings is pressed.
 if($("giftLibrary")){
- let pageSize=154,previousSearch="";
+ let pageSize=154,previousSearch="",matches=[];
+ const routes=new Map();
  let librarySignature="",testSignature="",healingSignature="";
  const slotLabel=(side,type)=>state.language==="he"?(side==="blue"?"כחול":"אדום")+" · "+(type==="heal"?"ריפוי":"נזק"):(side==="blue"?"Blue":"Red")+" · "+(type==="heal"?"Heal":"Damage");
- function route(id){for(const side of ["blue","red"]){if(giftDraft[side+"HealGift"]===id)return [side,"heal"];if(giftDraft[side+"AttackGifts"].includes(id))return [side,"gift"]}return null}
+ const route=id=>routes.get(id);
  function choose(id){
   const [side,type]=$("giftSlot").value.split(":"),old=route(id),remove=old?.[0]===side&&old?.[1]===type;
   for(const corner of ["blue","red"]){giftDraft[corner+"AttackGifts"]=giftDraft[corner+"AttackGifts"].filter(x=>x!==id);if(giftDraft[corner+"HealGift"]===id)giftDraft[corner+"HealGift"]=""}
@@ -230,17 +250,35 @@ if($("giftLibrary")){
    const select=$(side+"HealGift");select.replaceChildren();const none=document.createElement("option");none.value="";none.textContent=he?"ללא מתנת ריפוי":"No healing gift";select.append(none);
    for(const gift of giftRules.gifts.values()){const option=document.createElement("option");option.value=gift.id;option.textContent=gift.name+" · "+gift.coins+(he?" מטבעות":" coins")+" · #"+gift.id;select.append(option)}
   }}
-  for(const side of ["blue","red"]){$(side+"HealGift").value=giftDraft[side+"HealGift"];const image=$(side+"HealIcon"),gift=giftRules.gifts.get(giftDraft[side+"HealGift"]);image.hidden=!gift;if(gift){image.src=gift.image;image.alt=gift.name}}
+  for(const side of ["blue","red"]){
+   const select=$(side+"HealGift"),id=giftDraft[side+"HealGift"];
+   if(select.value!==id)select.value=id;
+   const image=$(side+"HealIcon"),gift=giftRules.gifts.get(id);
+   if(!gift){if(!image.hidden)image.hidden=true;if(image.hasAttribute("src"))image.removeAttribute("src")}
+   else if(image.getAttribute("src")!==gift.image){
+    image.referrerPolicy="no-referrer";image.alt=gift.name;image.hidden=false;
+    image.onerror=()=>{image.hidden=true};image.src=gift.image;
+   }
+  }
   const filter=$("giftFilter").value,sort=$("giftOrder").value;
   const searchKey=JSON.stringify([query,filter,sort]);
   if(previousSearch!==searchKey){previousSearch=searchKey;pageSize=154;$("giftLibrary").scrollTop=0}
-  const signature=JSON.stringify([giftDraft,query,slot,he,filter,sort,pageSize]);
-  if(signature!==librarySignature){librarySignature=signature;const list=$("giftLibrary");list.replaceChildren();
-   const matches=searchCatalog(giftCatalog,query,filter,sort,route);
+  const signature=JSON.stringify([giftDraft,query,slot,he,filter,sort]);
+  const list=$("giftLibrary"),changed=signature!==librarySignature;
+  if(changed){
+   librarySignature=signature;list.replaceChildren();routes.clear();
+   for(const side of ["blue","red"]){
+    for(const id of giftDraft[side+"AttackGifts"])routes.set(id,[side,"gift"]);
+    const heal=giftDraft[side+"HealGift"];
+    if(heal)routes.set(heal,[side,"heal"]);
+   }
+   matches=searchCatalog(giftCatalog,query,filter,sort,route);
+  }
+  if(changed||list.childElementCount<Math.min(pageSize,matches.length)){
    const more=$("giftMore");more.hidden=matches.length<=pageSize;
    more.textContent=(he?"הצגת עוד · ":"Show more · ")+pageSize+" / "+matches.length;
-   for(const gift of matches.slice(0,pageSize)){const assigned=route(gift.id),button=document.createElement("button");button.type="button";button.className="gift-card"+(assigned?" assigned-"+assigned[0]+(assigned[1]==="heal"?" healing":""):"");if(gift.id)button.dataset.giftId=gift.id;else button.disabled=true;button.setAttribute("aria-pressed",String(assigned?.join(":")===slot));button.onclick=()=>choose(gift.id);
-    const image=document.createElement("img");image.loading="lazy";image.referrerPolicy="no-referrer";image.onerror=()=>{image.hidden=true};image.src=gift.image;image.alt="";button.append(image);
+   for(const gift of matches.slice(list.childElementCount,pageSize)){const assigned=route(gift.id),button=document.createElement("button");button.type="button";button.className="gift-card"+(assigned?" assigned-"+assigned[0]+(assigned[1]==="heal"?" healing":""):"");if(gift.id)button.dataset.giftId=gift.id;else button.disabled=true;button.setAttribute("aria-pressed",String(assigned?.join(":")===slot));button.onclick=()=>choose(gift.id);
+    const image=document.createElement("img");image.loading="lazy";image.decoding="async";image.referrerPolicy="no-referrer";image.onerror=()=>{image.hidden=true};image.src=gift.image;image.alt="";button.append(image);
     for(const [className,value]of [["gift-name",gift.name],["gift-value",gift.coins+(he?" מטבעות":" coins")+(gift.id?" · #"+gift.id:"")],["gift-route",!gift.id?(he?"ללא מזהה · תצוגה בלבד":"No ID · preview only"):assigned?slotLabel(...assigned):(he?"ללא שיוך":"Unassigned")]]){const span=document.createElement(className==="gift-value"?"small":"span");span.className=className;span.textContent=value;button.append(span)}
     button.setAttribute("aria-label",gift.name+", "+gift.coins+(he?" מטבעות. ":" coins. ")+(!gift.id?(he?"ללא מזהה · תצוגה בלבד":"No ID · preview only"):assigned?slotLabel(...assigned):(he?"ללא שיוך":"Unassigned")));list.append(button);
    }
@@ -270,8 +308,9 @@ if(new URLSearchParams(location.search).get("capture")==="1"){
 }
 const ctx=canvas.getContext("2d");
 const portraits={blue:new Image(),red:new Image()},urls={blue:"",red:""},giftIcons=new Map();
-function giftIcon(id,x,y,size=24){const gift=giftRules.gifts.get(id);if(!gift)return;let image=giftIcons.get(id);if(!image){image=new Image();image.src=gift.image;giftIcons.set(id,image)}if(image.complete&&image.naturalWidth)ctx.drawImage(image,x,y,size,size)}
-const particles=[],lastAction={at:0};
+function giftIcon(id,x,y,size=24){const gift=giftRules.gifts.get(id);if(!gift)return;let image=giftIcons.get(id);if(!image){image=new Image();image.referrerPolicy="no-referrer";if(gift.image.startsWith("https:"))image.crossOrigin="anonymous";image.src=gift.image;giftIcons.set(id,image)}if(image.complete&&image.naturalWidth)ctx.drawImage(image,x,y,size,size)}
+const particles=[];
+let lastBurstId;
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>1-Math.pow(1-clamp(t,0,1),3);
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -345,18 +384,18 @@ function fighterHead(side,bibi,eisenkot){
  // Ears and jaw outlines remain different from the costume and never cover the eyes.
  if(!eisenkot){ellipse(-28,-55,5,10,"#c78d72");line([[-29,-59],[-26,-53],[-28,-50]],"#94644e",1.8)}
 }
-function fighter(x,y,side,t){
+function fighter(x,y,side,t,a,age){
 const blue=side==="blue",dir=blue?1:-1,main=blue?"#2377f7":"#f23e60",light=blue?"#79d7ff":"#ff9a74",dark=blue?"#163c95":"#91243e";
 const name=String(state[side+"Name"]||"").toLowerCase(),bibi=/bibi|netanyahu|ביבי|נתניהו/.test(name),eisenkot=/eisenkot|איזנקוט|אייזנקוט/.test(name);
 const skin=eisenkot?"#dda780":"#e7b594",outline="#12213a";
-const a=state.action,age=a?Date.now()-a.at:9999,att=a?.type!=="heal"&&a?.side===side&&age<660,hit=!!a&&a.type!=="heal"&&a.side!==side&&age>=180&&age<650;
+const att=a?.type!=="heal"&&a?.side===side&&age<660,hit=!!a&&a.type!=="heal"&&a.side!==side&&age>=258&&age<650;
 const special=att&&a.power>=20,p=att?clamp(age/660,0,1):0,wind=att?Math.sin(Math.PI*Math.min(1,p*1.45)):0;
 const punch=att?(p<.27?-.18*Math.sin(Math.PI*p/.27):p<.43?ease((p-.27)/.16):1-ease((p-.43)/.57)):0;
-const recoil=hit?Math.sin(Math.PI*clamp((age-180)/470,0,1)):0;
+const recoil=hit?Math.sin(Math.PI*clamp((age-258)/392,0,1)):0;
 const victory=["finished","intermission","paused"].includes(state.phase)&&state.winner===side;
 const bounce=Math.sin(t/145+(blue?0:1.7))*3.5;
 const knock=["finished","intermission","paused"].includes(state.phase)&&state[side+"Hp"]===0;
-const fall=knock?ease((Date.now()-(state.action?.at||Date.now())-180)/650):0;
+const fall=knock?ease((age-258)/650):0;
 ctx.save();ctx.translate(x+dir*(punch*31-recoil*22),y+(eisenkot?6:bibi?-6:0)+(knock?0:bounce)+fall*76);ctx.scale(dir*(eisenkot ? 1.1 : bibi ? 0.96 : 1),eisenkot ? 0.96 : bibi ? 1.03 : 1);
 if(knock){ctx.rotate(-1.35*fall);ctx.translate(-25*fall,20*fall)}
 else ctx.rotate(-recoil*.18+wind*.08);
@@ -389,8 +428,8 @@ fighterHead(side,bibi,eisenkot);
 limb([-27,-13],[-33,28],[-6,-9],skin,outline,eisenkot?20:16);
 ellipse(-6,-9,21,20,dark);ellipse(-11,-15,9,6,light);box(-20,1,29,10,"#e1e8f2",3);
 // front arm: shoulder -> elbow -> glove, jab/uppercut
-const elbow=[mix(36,62,punch),victory?-56:mix(30,-42,punch)];
-const glove=[mix(43,123,punch),victory?-118:mix(-10,special?-105:-62,punch)];
+const elbow=[mix(36,62,punch),victory&&age>440?-56:mix(30,-42,punch)];
+const glove=[mix(43,123,punch),victory&&age>440?-118:mix(-10,special?-105:-62,punch)];
 limb([29,-15],elbow,glove,skin,outline,eisenkot?21:16);
 ctx.save();ctx.translate(...glove);ctx.rotate(-.18-punch*.35);
 ellipse(0,0,23,21,main);box(-18,7,30,12,dark,5);ellipse(7,-7,10,7,light);line([[-13,-11],[-2,-16],[9,-13]],"#ffffff60",2);box(-16,11,26,7,"#e1e8f2",2);ctx.restore();
@@ -481,14 +520,21 @@ function arena(t){
   }else if(!loading){
    loading=true;
    import("./arena3d.mjs").then(({createArena})=>{
-    if(state.arenaView!=="2d")stage=createArena({ctx,fighterName,scoreboard,txt,box});
+    if(state.arenaView!=="2d")stage=createArena({ctx,fighterName,scoreboard,txt,box,playback});
    }).catch(fail3d).finally(()=>loading=false);
   }
  }
  if(failed)viewStatus("fallback");
- classic(t);
+ const {action:a,age}=loading&&!failed?{action:null,age:Infinity}:playback.frame(t,state.phase==="paused");
+ if(a&&a.type==="gift"&&age>=258&&age<396){
+  const shake=a.power>=20?8:3;ctx.translate(rnd(-shake,shake),rnd(-shake,shake));
+ }
+ classic(t,a,age);
+ if(a&&a.type==="gift"&&age>=258&&age<660&&a.id!==lastBurstId){
+  lastBurstId=a.id;burst(a.side==="blue"?315:225,a.power>=20?484:522,a.side,a.power>=20);
+ }
 }
-function classic(t){
+function classic(t,a,age){
 const wide=state.streamFormat==="landscape";
 // Keep the fighter rig and effects in ring coordinates, and extend both
 // sides of the crowd, canvas and ropes to fill the wider camera.
@@ -521,10 +567,10 @@ box(204,clockY,132,62,"#070d1e",17);
 if(["intermission","paused"].includes(state.phase)){txt(state.language==="he"?(state.phase==="paused"?"מושהה":"סיבוב הבא"):(state.phase==="paused"?"PAUSED":"NEXT ROUND"),270,clockY+17,12,"#bbcee8");txt(clockLabel,270,clockY+49,30,"#ffe4a1")}
 else txt(clockLabel,270,clockY+44,38,"#ffe4a1");
 }
-fighter(165,590,"blue",t);fighter(377,590,"red",t);
-if(state.action&&Date.now()-state.action.at<660){const a=state.action,age=Date.now()-a.at;
+fighter(165,590,"blue",t,a,age);fighter(377,590,"red",t,a,age);
+if(a&&age<660){
  if(a.type==="heal"){const x=a.side==="blue"?165:377;glow(x,550,120,"#46e7a166");txt("+"+a.amount,x,485-age/15,32,"#83ffc4")}
- else if(age>140&&age<440){const x=a.side==="blue"?310:230;glow(x,524,90,a.side==="blue"?"#38aaff99":"#ff5b6799");txt("−"+a.amount,x,510,32,"#fff0b3")}}
+ else if(age>=258&&age<530){const x=a.side==="blue"?310:230;glow(x,524,90,a.side==="blue"?"#38aaff99":"#ff5b6799");txt("−"+a.amount,x,510,32,"#fff0b3")}}
 
 ctx.restore();
 if(wide)scoreboard();
@@ -542,10 +588,8 @@ function draw(t){const dt=Math.min(2.5,(t-lastFrame)/16.67||1);lastFrame=t;
 const wide=state.streamFormat==="landscape",pixelScale=parent===window?2:1;
 const width=(wide?960:540)*pixelScale,height=(wide?540:960)*pixelScale;
 if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
-ctx.save();ctx.scale(pixelScale,pixelScale);ctx.save();const a=state.action,age=a?Date.now()-a.at:9999;
-if(!stage&&a?.type!=="heal"&&age>150&&age<350){const shake=a.power>=20?8:3;ctx.translate(rnd(-shake,shake),rnd(-shake,shake))}
+ctx.save();ctx.scale(pixelScale,pixelScale);ctx.save();
 arena(t);ctx.restore();
-if(!stage&&a&&a.type!=="heal"&&age>=180&&age<660&&a.at!==lastAction.at){lastAction.at=a.at;burst(a.side==="blue"?315:225,a.type==="special"?484:522,a.side,a.type==="special")}
 if(wide)ctx.translate(210,-279);
 for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=.22*dt;p.life-=dt;ctx.globalAlpha=clamp(p.life/p.max,0,1);ellipse(p.x,p.y,p.r,p.r,p.color);ctx.globalAlpha=1;if(p.life<=0)particles.splice(i,1)}
 ctx.restore();
@@ -554,7 +598,7 @@ requestAnimationFrame(draw)}
 requestAnimationFrame(draw)}
 
 // Static hosting fallback. The launcher runs the server clock.
-localize();renderControls();
+renderControls();
 if($("save"))setInterval(()=>{if(!clockReady||serverClock)return;const patch=tickMatch(state);if(patch){commit(patch);log(state.language==="he"?(patch.phase==="running"?"סיבוב חדש התחיל":"תוצאת הסיבוב נשמרה"):(patch.phase==="running"?"New round started":"Round result recorded"))}},150);
 
 
@@ -565,11 +609,12 @@ if($("save"))setInterval(()=>{if(!clockReady||serverClock)return;const patch=tic
   const verified=normalizeState(next);
   if(!force&&verified.revision<=state.revision)return;
   state=verified;
+  playback?.observe(state,force);
   if(controller){
    try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}
    channel?.postMessage(state);
   }
-  renderControls();localize();
+  renderControls();
  }
  // Give an empty server (first start or restart) this dashboard's match.
  async function seed(){

@@ -28,8 +28,9 @@ export function createTikFinityAdapter({storage,requirePersistence=false}={}){
    const d=message.data;if(!object(d))throw Error('Invalid gift payload');
    const giftId=identifier(d.giftId??d.gift?.id??d.gift?.gift_id);
    if(!/^\d{1,20}$/.test(giftId))throw Error('Invalid gift ID');
-   const giftType=Number(d.giftType??d.gift?.giftType??d.gift?.type??d.gift?.gift_type);
-   if(!Number.isInteger(giftType)||giftType<0)throw Error('Gift type missing');
+   const rawType=d.giftType??d.gift?.giftType??d.gift?.type??d.gift?.gift_type;
+   const giftType=typeof rawType==='string'&&/^\d+$/.test(rawType)?Number(rawType):rawType;
+   if(!Number.isSafeInteger(giftType)||giftType<0)throw Error('Invalid gift type');
    const end=d.repeatEnd??d.gift?.repeatEnd??d.gift?.repeat_end;
    if(giftType===1&&![true,1,'1'].includes(end))return [];
    const count=d.repeatCount??d.gift?.repeatCount??1;

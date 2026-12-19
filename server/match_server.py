@@ -89,6 +89,11 @@ def command(value, data, now, catalog):
             else:
                 state.update(phase='running', endsAt=0 if state['mode'] == 'untimed' else now + state['remainingMs'], action=None)
         elif state['phase'] in ('ready', 'finished'):
+            # Bind the selected HP to the same operation that starts the match.
+            maximum = data.get('maxHp', state.get('maxHp', 100))
+            if type(maximum) is not int or not 1 <= maximum <= MAX_HP:
+                raise ValueError('Invalid maximum health')
+            state['maxHp'] = maximum
             fresh_round(state, now, new_match=True)
     elif kind == 'reset':
         reset_match(state)

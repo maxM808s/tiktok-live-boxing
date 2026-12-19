@@ -31,7 +31,7 @@ function autoShot(now){
  return shot;
 }
 
-export function createArena({ctx,fighterName,scoreboard,txt,box}){
+export function createArena({ctx,fighterName,scoreboard,txt,box,playback}){
  const preview=parent!==window;
  const renderer=new T.WebGLRenderer({antialias:!preview,alpha:false,powerPreference:'high-performance'});
  const gl=renderer.domElement;
@@ -146,17 +146,32 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
  const fighters=[true,false].map(b=>({pose:buildBoxer(scene,b),mark:new T.Vector3(),shoes:[0,1].map(()=>decal(shadow,.56,.286,0,.017,0)),shade:decal(shadow,1.85,1.04,0,.014,0)}));
  const pulse=new T.PointLight(0xffffff,0,2);scene.add(pulse);
  let last=-Infinity,previousView,previousAction,pausedAt=0,phase;
- let resultSide=null,resultAt=0,heroFrom=0,heroSide='blue',exitAt=0;
+ let resultSide=null,resultAt=0,hero=0,heroFrom=0,heroSide='blue',exitAt=0;
  const shotPos=new T.Vector3(),shotLook=new T.Vector3(),heroPos=new T.Vector3(),heroLook=new T.Vector3();
- const projected=new T.Vector3();
+ const projected=new T.Vector3(),impact=new T.Vector3(),spark=new T.Vector3();
  function draw(s,t){
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
   if(phase!==s.phase){pausedAt=Date.now();phase=s.phase}
   const now=s.phase==='paused'?pausedAt:Date.now();
   const time=now/1000;
-  const a=s.action,age=a?(now-a.at)/1000:99,attack=a?.type==='gift';
+  const resized=landscape!==(s.streamFormat==='landscape');
+  // On software WebGL, don't queue stale frames behind the previous draw.
+  // A format switch must paint immediately because resizing clears the canvas.
+  if(pendingFrame){
+   if(!resized&&context.clientWaitSync(pendingFrame,0,0)===context.TIMEOUT_EXPIRED)return;
+   context.deleteSync(pendingFrame);
+   pendingFrame=null;
+  }
+  if(resized){
+   resize(s.streamFormat==='landscape');
+   last=-Infinity;
+  }
+  if(t-last<interval-1&&previousView===s.arenaView&&previousAction===s.action?.id)return;
+  last=t;previousView=s.arenaView;previousAction=s.action?.id;
+  const {action:a,age:ms}=playback.frame(t,s.phase==='paused');
+  const age=ms/1000,attack=a?.type==='gift';
   const heavy=attack&&a.power>=20;
-  const contact=heavy?.285:.182;
+  const contact=attack?(heavy?.285:.182):.16;
   const wind=attack?ease(age/(contact*.47))*(1-ease((age-contact*.47)/(contact*.42))):0;
   const punch=attack?ease((age-contact*.36)/(contact*.64))*(1-ease((age-contact-.038)/(heavy?.375:.253))):0;
   const hit=attack?ease((age-contact+.024)/.092)*(1-ease((age-contact-.102)/(heavy?.51:.31))):0;
@@ -170,76 +185,67 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   }
   const resultAge=winner?(now-resultAt)/1000:0;
   // Timed from the result itself, so the preview and capture windows move together.
-  const hero=winner?clamp((resultAge-.45)/1.5):heroFrom*(1-clamp((now-exitAt)/1400));
+  hero=winner?clamp((resultAge-.45)/1.5):heroFrom*(1-clamp((now-exitAt)/1400));
   const auto=s.arenaView==='3d'?autoShot(now):null;
   const bird=(s.arenaView==='overhead'?1:0)*(1-hero);
   const high=(s.arenaView==='high'?1:auto?auto.tile:0)*(1-hero);
   const overhead=Math.max(high,bird);
-  const resized=landscape!==(s.streamFormat==='landscape');
-  // On software WebGL, don't queue stale frames behind the previous draw.
-  // A format switch must paint immediately because resizing clears the canvas.
-  if(pendingFrame){
-   if(!resized&&context.clientWaitSync(pendingFrame,0,0)===context.TIMEOUT_EXPIRED)return;
-   context.deleteSync(pendingFrame);
-   pendingFrame=null;
+  scores[0](s.blueScore,fighterName('blue'),overhead);scores[1](s.redScore,fighterName('red'),overhead);
+  const punchIn=(heavy?.11:.041)*hit;
+  if(auto){
+   const r=auto.r*(landscape&&auto.tile<.5?1.07:1)-punchIn;
+   shotPos.set(Math.sin(auto.a)*r,auto.y,Math.cos(auto.a)*r);shotLook.set(0,auto.look,0);
+  }else{
+   // Fixed views: ringside, high angle or overhead.
+   const fixedHigh=s.arenaView==='high'||s.arenaView==='overhead'?1:0,fixedBird=s.arenaView==='overhead'?1:0;
+   const wave=Math.sin(time*.285);
+   const angle=(.025+.405*wave)*(1-fixedHigh)+(.43+.135*wave)*fixedHigh;
+   const distance=(landscape?4.57:4.28)-punchIn;
+   const orbit=(distance*(1-fixedHigh)+5.38*fixedHigh)*(1-fixedBird)+.085*fixedBird;
+   const elevation=(1.87+.16*wave)*(1-fixedHigh)+6.49*fixedHigh+(landscape?11.55:13.7)*fixedBird;
+   shotPos.set(Math.sin(angle)*orbit,elevation,Math.cos(angle)*orbit);
+   shotLook.set(0,(.955-.53*fixedHigh)*(1-fixedBird),0);
   }
-  if(resized){
-   resize(s.streamFormat==='landscape');
-   last=-Infinity;
+  if(hero>0){
+   // Low and close on the winner, slowly circling. Stays inside the ring, clear of the crowd.
+   const side=resultSide||heroSide,wx=side==='blue'?-.6:.6,dir=side==='blue'?1:-1;
+   // Frame the winner left of centre with the beaten opponent beside them.
+   const orbitAngle=dir*(.3+.14*Math.sin(time*.33));
+   // Landscape has the scoreboard above and the result banner below, so pull wider there.
+   const r=landscape?4.3:3.4;
+   heroPos.set(wx+Math.sin(orbitAngle)*r,(landscape?1.8:1.36)+.05*Math.sin(time*.27),Math.cos(orbitAngle)*r);
+   heroLook.set(wx+dir*.42,landscape?.98:1.05,0);
+   shotPos.lerp(heroPos,glide(hero));shotLook.lerp(heroLook,glide(hero));
   }
-  if(t-last>=interval-1||previousView!==s.arenaView||previousAction!==a?.id){
-   last=t;previousView=s.arenaView;previousAction=a?.id;
-   scores[0](s.blueScore,fighterName('blue'),overhead);scores[1](s.redScore,fighterName('red'),overhead);
-   const punchIn=(heavy?.11:.041)*hit;
-   if(auto){
-    const r=auto.r*(landscape&&auto.tile<.5?1.07:1)-punchIn;
-    shotPos.set(Math.sin(auto.a)*r,auto.y,Math.cos(auto.a)*r);shotLook.set(0,auto.look,0);
-   }else{
-    // Fixed views: ringside, high angle or overhead.
-    const fixedHigh=s.arenaView==='high'||s.arenaView==='overhead'?1:0,fixedBird=s.arenaView==='overhead'?1:0;
-    const wave=Math.sin(time*.285);
-    const angle=(.025+.405*wave)*(1-fixedHigh)+(.43+.135*wave)*fixedHigh;
-    const distance=(landscape?4.57:4.28)-punchIn;
-    const orbit=(distance*(1-fixedHigh)+5.38*fixedHigh)*(1-fixedBird)+.085*fixedBird;
-    const elevation=(1.87+.16*wave)*(1-fixedHigh)+6.49*fixedHigh+(landscape?11.55:13.7)*fixedBird;
-    shotPos.set(Math.sin(angle)*orbit,elevation,Math.cos(angle)*orbit);
-    shotLook.set(0,(.955-.53*fixedHigh)*(1-fixedBird),0);
+  camera.position.copy(shotPos);
+  camera.lookAt(shotLook);
+  camera.rotateZ(-.095*bird+.009*hit*(a?.side==='red'?1:-1));
+  camera.updateMatrixWorld();
+  animateStands(time,hit+(s.winner ? .72 : 0),overhead,s,fighterName,camera);
+  const flash=attack?hit:clamp(1-age/.78);
+  pulse.color.setHex(attack?0xffcf7c:0x47ff91);pulse.intensity=flash*.72;
+  for(let i=0;i<2;i++){
+   const {pose,shade,shoes}=fighters[i],side=i?'red':'blue',dealt=a?.side===side;
+   const down=s[side+'Hp']===0?(age-contact-.074)/1.05:0;
+   const won=resultSide===side?(resultAge-(ko?.62:.15))/.55:0;
+   const lost=resultSide&&resultSide!==side&&s[side+'Hp']>0?(resultAge-.1)/.7:0;
+   const pos=pose(time,dealt?punch:0,dealt?0:hit,down,won,a?.at||0,shoes,fighters[i].mark,dealt?wind:0,heavy,lost);
+   // Anchor the flash at the opponent's jaw before recoil moves the head.
+   if(attack&&!dealt&&age<contact+.066){
+    impact.copy(fighters[i].mark);
+    impact.x+=i?-.09:.09;
+    impact.y-=.21;
    }
-   if(hero>0){
-    // Low and close on the winner, slowly circling. Stays inside the ring, clear of the crowd.
-    const side=resultSide||heroSide,wx=side==='blue'?-.6:.6,dir=side==='blue'?1:-1;
-    // Frame the winner left of centre with the beaten opponent beside them.
-    const orbitAngle=dir*(.3+.14*Math.sin(time*.33));
-    // Landscape has the scoreboard above and the result banner below, so pull wider there.
-    const r=landscape?4.3:3.4;
-    heroPos.set(wx+Math.sin(orbitAngle)*r,(landscape?1.8:1.36)+.05*Math.sin(time*.27),Math.cos(orbitAngle)*r);
-    heroLook.set(wx+dir*.42,landscape?.98:1.05,0);
-    shotPos.lerp(heroPos,glide(hero));shotLook.lerp(heroLook,glide(hero));
+   fighters[i].mark.project(camera);
+   shade.position.x=pos.x;shade.position.z=pos.z;
+   if(a&&(attack?!dealt:dealt)){
+    pulse.position.set(pos.x*.68,1.56,.34);
+    projected.set(pos.x,1.98,.01).project(camera);
    }
-   camera.position.copy(shotPos);
-   camera.lookAt(shotLook);
-   camera.rotateZ(-.095*bird+.009*hit*(a?.side==='red'?1:-1));
-   camera.updateMatrixWorld();
-   animateStands(time,hit+(s.winner ? .72 : 0),overhead,s,fighterName,camera);
-   const flash=attack?hit:clamp(1-age/.78);
-   pulse.color.setHex(attack?0xffcf7c:0x47ff91);pulse.intensity=flash*.72;
-   for(let i=0;i<2;i++){
-    const {pose,shade,shoes}=fighters[i],side=i?'red':'blue',dealt=a?.side===side;
-    const down=s[side+'Hp']===0?(age-contact-.074)/1.05:0;
-    const won=resultSide===side?(resultAge-(ko?.62:.15))/.55:0;
-    const lost=resultSide&&resultSide!==side&&s[side+'Hp']>0?(resultAge-.1)/.7:0;
-    const pos=pose(time,dealt?punch:0,dealt?0:hit,down,won,a?.at||0,shoes,fighters[i].mark,dealt?wind:0,heavy,lost);
-    fighters[i].mark.project(camera);
-    shade.position.x=pos.x;shade.position.z=pos.z;
-    if(a&&(attack?!dealt:dealt)){
-     pulse.position.set(pos.x*.68,1.56,.34);
-     projected.set(pos.x,1.98,.01).project(camera);
-    }
-   }
-   renderer.render(scene,camera);
-   ctx.canvas.dataset.camera=hero>.5?'winner':auto?auto.tag:bird>.65?'overhead':high>.5?'high':'ringside';
-  }else return;
-  compose(s,now,age,bird,hero);
+  }
+  renderer.render(scene,camera);
+  ctx.canvas.dataset.camera=hero>.5?'winner':auto?auto.tag:bird>.65?'overhead':high>.5?'high':'ringside';
+  compose(s,now,age,bird,hero,a,contact);
   // A synchronous CPU readback can take longer than the frame interval.
   // Leave the browser time to deliver pending state changes between draws.
   if(software)last=performance.now();
@@ -248,7 +254,7 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    context.flush();
   }
  }
- function compose(s,now,age,bird,hero){
+ function compose(s,now,age,bird,hero,a,contact){
   const he=s.language==='he',y=frameY,mid=frameW/2,centerY=y+frameH/2;
   const canvas=ctx.canvas;
   ctx.fillStyle='#060b17';ctx.fillRect(0,0,frameW,landscape?540:960);
@@ -294,8 +300,8 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    text(label,mid,banner+31,23,'#fff','center',312);
    if(countdown)text((he?'הסיבוב הבא בעוד ':'NEXT ROUND IN ')+counter,mid,banner+56,16,mint);
   }
-  if(s.action&&age>=.16&&age<.92){
-   const heal=s.action.type==='heal';
+  if(a&&age>=contact&&age<.92){
+   const heal=a.type==='heal';
    const x=mid+projected.x*mid,head=centerY-projected.y*frameH/2;
    ctx.save();
    ctx.globalAlpha=1-ease((age-.25)/.49);
@@ -305,8 +311,9 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
      box(px-7,py-2,14,4,'#7dffba');box(px-2,py-7,4,14,'#7dffba');
     }
    }else{
-    ctx.translate(x+(s.action.side==='blue'?-32:32),head+53);
-    const distance=clamp((age-.16)*3.6);
+    spark.copy(impact).project(camera);
+    ctx.translate(mid+spark.x*mid,centerY-spark.y*frameH/2);
+    const distance=clamp((age-contact)*3.6);
     for(let i=0;i<16;i++){
      ctx.rotate(2.4);
      const r=(28+(i%5)*14)*distance;
@@ -315,7 +322,7 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    }
    ctx.restore();
    ctx.globalAlpha=1-ease((age-.58)/.34);
-   txt((heal?'+':'−')+s.action.amount,x,Math.max(landscape?133:0,head-age*62),31,heal?'#63ffab':'#ffe099');
+   txt((heal?'+':'−')+a.amount,x,Math.max(landscape?133:0,head-age*62),31,heal?'#63ffab':'#ffe099');
    ctx.globalAlpha=1;
   }
   canvas.dataset.floorScore=s.blueScore+'-'+s.redScore;

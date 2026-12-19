@@ -96,7 +96,7 @@ class SecurityTests(unittest.TestCase):
             with self.subTest(patch=list(patch)):
                 self.assertEqual(self.post({**self.state(), **patch})[0], 400)
         self.assertEqual(self.request('/api/state', 'POST', '[' * 2000, {'Content-Type': 'application/json', 'X-Boxing-Request': '1'})[0], 400)
-        self.assertEqual(self.request('/api/state', 'POST', 'x' * 16385, {'Content-Type': 'application/json', 'X-Boxing-Request': '1'})[0], 413)
+        self.assertEqual(self.request('/api/state', 'POST', 'x' * (arena.MAX_BODY + 1), {'Content-Type': 'application/json', 'X-Boxing-Request': '1'})[0], 413)
 
     def test_valid_state_and_stale_write(self):
         state = self.state()

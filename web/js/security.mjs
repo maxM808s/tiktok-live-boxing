@@ -1,7 +1,7 @@
 import {MATCH_MODES,winsNeeded} from "./match.mjs";
 import {MAX_HP,HIT_LIMITS} from "./gift-rules.mjs";
 // Validation at every browser input boundary: storage, tab messages and HTTP relay.
-export const MAX_STATE_BYTES=16384;
+export const MAX_STATE_BYTES=32768;
 const validText=v=>typeof v==='string'&&!/[\uD800-\uDFFF]/u.test(v);
 const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -40,10 +40,16 @@ export function createStateValidator(defaults,giftRules){
   if(out.mode==='untimed'&&out.endsAt)throw Error('Unexpected deadline');
   if(out.phase==='running'&&(!out.startedAt||(out.mode!=='untimed'&&!out.endsAt)))throw Error('Invalid round timing');
   Object.assign(out,giftRules.validate(out));
-  if(out.action!==null){
-   const a=out.action;
+  function validateAction(a){
    if(!record(a)||!['blue','red'].includes(a.side)||!['gift','heal'].includes(a.type)||!integer(a.power,1,Number.MAX_SAFE_INTEGER)||!integer(a.amount,0,maximum)||!integer(a.at,0,now+60000)||!validText(a.id)||!a.id||a.id.length>200||!validText(a.name)||a.name.length>120||typeof a.giftId!=='string'||!giftRules.gifts.has(a.giftId))throw Error('Invalid action');
-   out.action=Object.fromEntries(['side','type','power','amount','giftId','name','at','id'].map(key=>[key,a[key]]));
+   return Object.fromEntries(['side','type','power','amount','giftId','name','at','id'].map(key=>[key,a[key]]));
+  }
+  if(out.action!==null){
+   out.action=validateAction(out.action);
+   if(value.previousActions!==undefined){
+    if(!Array.isArray(value.previousActions)||value.previousActions.length>5)throw Error('Invalid gift history');
+    out.previousActions=value.previousActions.map(validateAction);
+   }
   }
   return out;
  };

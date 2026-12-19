@@ -58,6 +58,16 @@ class ApiTests(unittest.TestCase):
     def command(self, kind, **fields):
         return self.request('command', dict(type=kind, **fields))['state']
 
+    def test_full_library_assignment(self):
+        ids = list(arena.CATALOG)
+        patch = dict(blueAttackGifts=ids[:-1], redAttackGifts=[], redHealGift=ids[-1])
+        self.command('settings', patch=patch)
+        state = self.request('state')['state']
+        for key, value in patch.items():
+            self.assertEqual(state[key], value)
+        self.request('command', dict(type='settings', patch=dict(blueHealGift=ids[-1])), status=400)
+        self.assertEqual(self.request('state')['state'], state)
+
     def test_burst_and_healing(self):
         with ThreadPoolExecutor(max_workers=5) as pool:
             updates = list(pool.map(lambda _: self.command('gift', giftId='5655'), range(25)))
@@ -76,6 +86,23 @@ class ApiTests(unittest.TestCase):
         self.command('gift', giftId='5655', count=500)
         state = self.request('state')['state']
         self.assertEqual((state['phase'], state['blueScore']), ('intermission', 1))
+
+    def test_health_at_start_and_capture_history(self):
+        self.command('reset')
+        for invalid in (0, 100001, '300', True, 5.5):
+            self.request('command', dict(type='start', maxHp=invalid), status=400)
+        state = self.command('start', maxHp=300)
+        self.assertEqual((state['maxHp'], state['blueHp'], state['redHp']), (300, 300, 300))
+        for _ in range(10):
+            self.command('gift', giftId='5655')
+        state = self.request('state')['state']
+        self.assertEqual(state['redHp'], 290)
+        self.assertEqual(len(state['previousActions']), 5)
+        self.assertEqual(len({a['id'] for a in state['previousActions'] + [state['action']]}), 6)
+        self.command('pause')
+        resumed = self.command('start', maxHp=100)
+        self.assertNotIn('previousActions', resumed)
+        self.assertEqual((resumed['redHp'], resumed['maxHp']), (290, 300))
 
     def test_slow_client_does_not_block_next_gift(self):
         with ThreadPoolExecutor(max_workers=2) as pool:

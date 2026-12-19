@@ -89,7 +89,7 @@ def check(browser, base):
     won = command(type='gift', giftId='5655', count=500)
     assert won['blueScore'] == 1
     capture.wait_for_selector('canvas[data-floor-score="1-0"]')
-    capture.wait_for_selector('canvas[data-round="2"][data-phase="running"]')
+    capture.wait_for_selector('canvas[data-renderer="3d"][data-round="2"][data-phase="running"]')
     fresh = dashboard.request.get(base+'/api/state').json()['state']
     assert fresh['streamFormat'] == 'landscape'
     assert fresh['blueHp'] == fresh['redHp'] == 500
