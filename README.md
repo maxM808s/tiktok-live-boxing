@@ -34,7 +34,8 @@ The YouTube option changes the video layout only. Viewer gifts still come from T
 Choose **Arena view** above the dashboard preview. The selection applies immediately to the preview and separate capture window, including during a round. Switching views preserves health, points, gift assignments and the timer.
 
 - **2D · Classic** is the default and uses the original artwork.
-- **3D · Auto camera** works like a TV broadcast: a wide ringside shot, a low corner shot, the high angle, a crane shot over the fighters and the opposite corner. Each shot holds for about 6.5 seconds, then the camera glides slowly (3 seconds) to the next. The preview and capture window follow the same cycle, even before the first round.
+- **3D · Auto camera** works like a TV broadcast: a wide ringside shot, a short look up at the follow board, a low corner shot, the high angle, a crane shot over the fighters and the opposite corner. Each fight shot holds for about 6.5 seconds and the follow board for 2 seconds; the camera glides slowly (3 seconds) between them.
+- **Follow board:** a TikTok-style sign on top of the back wall reads "שימו עוקב / תעשו לייק ותשתפו" in Hebrew or "HIT FOLLOW / LIKE & SHARE" in English, following the selected language.
 - **Winner shot:** after a knockout or a decision, every 3D view lets the final punch land, then glides to a low, close shot of the winner celebrating (both fists up, bouncing) beside the beaten opponent. On a decision the loser drops their guard and hangs their head. When the next round starts, the camera glides back.
 - **3D · Ringside** keeps the camera close to the fighters.
 - **3D · High angle** looks down at the fighters and floor scores from the side.

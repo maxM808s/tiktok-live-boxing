@@ -13,19 +13,24 @@ const mix=(a,b,t)=>a+(b-a)*t;
 // a: orbit angle (0 = front), r: distance from ring centre, y: height, look: aim height,
 // tile: floor-score layout (0 ringside … 1 high), tag: shot name for tests and tools.
 export const SHOTS=[
- {tag:'ringside',a:.06,r:4.3,y:1.85,look:.95,tile:0},
- {tag:'corner',a:.6,r:3.9,y:1.3,look:1.02,tile:0},
- {tag:'high',a:.45,r:5.38,y:6.49,look:.425,tile:1},
- {tag:'crane',a:-.3,r:3.45,y:3.5,look:.74,tile:.3},
- {tag:'corner',a:-.6,r:3.9,y:1.3,look:1.02,tile:0},
+ {tag:'ringside',a:.06,r:4.3,y:1.85,look:.95,lz:0,tile:0,hold:6500},
+ // Tilt up to the follow / like & share board on the back wall, briefly.
+ // In 16:9 the board would be small, so the camera also moves in over the ring (rl, yl).
+ {tag:'sign',a:0,r:3.3,y:2.5,look:6.15,lz:-9,tile:0,hold:2000,rl:-.6,yl:3.7},
+ {tag:'corner',a:.6,r:3.9,y:1.3,look:1.02,lz:0,tile:0,hold:6500},
+ {tag:'high',a:.45,r:5.38,y:6.49,look:.425,lz:0,tile:1,hold:6500},
+ {tag:'crane',a:-.3,r:3.45,y:3.5,look:.74,lz:0,tile:.3,hold:6500},
+ {tag:'corner',a:-.6,r:3.9,y:1.3,look:1.02,lz:0,tile:0,hold:6500},
 ];
-export const SHOT_HOLD=6500,SHOT_MOVE=3000,CYCLE=SHOTS.length*(SHOT_HOLD+SHOT_MOVE);
+export const SHOT_MOVE=3000,CYCLE=SHOTS.reduce((sum,shot)=>sum+shot.hold+SHOT_MOVE,0);
 // Same clock in the preview and capture, including before the bell.
-function autoShot(now){
- const t=((now%CYCLE)+CYCLE)%CYCLE,slot=SHOT_HOLD+SHOT_MOVE,i=Math.floor(t/slot);
- const from=SHOTS[i],to=SHOTS[(i+1)%SHOTS.length],m=glide((t-i*slot-SHOT_HOLD)/SHOT_MOVE);
- const shot={tag:m<.5?from.tag:to.tag};
- for(const key of ['a','r','y','look','tile'])shot[key]=mix(from[key],to[key],m);
+function autoShot(now,landscape){
+ let t=((now%CYCLE)+CYCLE)%CYCLE,i=0;
+ while(t>=SHOTS[i].hold+SHOT_MOVE){t-=SHOTS[i].hold+SHOT_MOVE;i++}
+ const from=SHOTS[i],to=SHOTS[(i+1)%SHOTS.length],m=glide((t-from.hold)/SHOT_MOVE);
+ const shot={tag:m<.5?from.tag:to.tag,sign:(from.tag==='sign'?1-m:0)+(to.tag==='sign'?m:0)};
+ const value=(shot,key)=>landscape&&shot[key[0]+'l']!==undefined&&(key==='r'||key==='y')?shot[key[0]+'l']:shot[key];
+ for(const key of ['a','r','y','look','lz','tile'])shot[key]=mix(value(from,key),value(to,key),m);
  // A gentle drift keeps held shots alive without feeling like a new move.
  shot.a+=.05*Math.sin(now/1000*.42);shot.y+=.04*Math.sin(now/1000*.31);
  return shot;
@@ -186,15 +191,16 @@ export function createArena({ctx,fighterName,scoreboard,txt,box,playback}){
   const resultAge=winner?(now-resultAt)/1000:0;
   // Timed from the result itself, so the preview and capture windows move together.
   hero=winner?clamp((resultAge-.45)/1.5):heroFrom*(1-clamp((now-exitAt)/1400));
-  const auto=s.arenaView==='3d'?autoShot(now):null;
+  const auto=s.arenaView==='3d'?autoShot(now,s.streamFormat==='landscape'):null;
   const bird=(s.arenaView==='overhead'?1:0)*(1-hero);
   const high=(s.arenaView==='high'?1:auto?auto.tile:0)*(1-hero);
   const overhead=Math.max(high,bird);
   scores[0](s.blueScore,fighterName('blue'),overhead);scores[1](s.redScore,fighterName('red'),overhead);
   const punchIn=(heavy?.11:.041)*hit;
   if(auto){
-   const r=auto.r*(landscape&&auto.tile<.5?1.07:1)-punchIn;
-   shotPos.set(Math.sin(auto.a)*r,auto.y,Math.cos(auto.a)*r);shotLook.set(0,auto.look,0);
+   // 16:9 sits slightly wider on low shots; fade it with the shot so glides never jump.
+   const r=auto.r*(landscape?1+.07*(1-clamp(auto.tile*2))*(1-auto.sign):1)-punchIn;
+   shotPos.set(Math.sin(auto.a)*r,auto.y,Math.cos(auto.a)*r);shotLook.set(0,auto.look,auto.lz);
   }else{
    // Fixed views: ringside, high angle or overhead.
    const fixedHigh=s.arenaView==='high'||s.arenaView==='overhead'?1:0,fixedBird=s.arenaView==='overhead'?1:0;
@@ -245,7 +251,7 @@ export function createArena({ctx,fighterName,scoreboard,txt,box,playback}){
   }
   renderer.render(scene,camera);
   ctx.canvas.dataset.camera=hero>.5?'winner':auto?auto.tag:bird>.65?'overhead':high>.5?'high':'ringside';
-  compose(s,now,age,bird,hero,a,contact);
+  compose(s,now,age,bird,hero,a,contact,auto&&hero<.5?auto.sign:0);
   // A synchronous CPU readback can take longer than the frame interval.
   // Leave the browser time to deliver pending state changes between draws.
   if(software)last=performance.now();
@@ -254,7 +260,7 @@ export function createArena({ctx,fighterName,scoreboard,txt,box,playback}){
    context.flush();
   }
  }
- function compose(s,now,age,bird,hero,a,contact){
+ function compose(s,now,age,bird,hero,a,contact,signView){
   const he=s.language==='he',y=frameY,mid=frameW/2,centerY=y+frameH/2;
   const canvas=ctx.canvas;
   ctx.fillStyle='#060b17';ctx.fillRect(0,0,frameW,landscape?540:960);
@@ -281,7 +287,7 @@ export function createArena({ctx,fighterName,scoreboard,txt,box,playback}){
   text(timer,283,185,22,'#fff','left');
   }
   for(const [i,side] of ['blue','red'].entries()){
-   if(bird>.63||hero>.5)continue;
+   if(bird>.63||hero>.5||signView>.4)continue;
    const hp=s[side+'Hp'],name=fighterName(side);
    const mark=fighters[i].mark;
    const tagWidth=Math.min(138,Math.max(72,name.length*10+18));

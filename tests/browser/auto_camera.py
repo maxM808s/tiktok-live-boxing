@@ -57,6 +57,9 @@ def check(browser, base):
             assert 3 < pose['y'] < 4.2 and 3 < pose['radius'] < 4, pose
         elif expected == 'corner':
             assert pose['y'] < 1.6 and 3.4 < pose['radius'] < 4.5, pose
+        elif expected == 'sign':
+            # Tilted up at the follow / like & share board from in front of the ring.
+            assert 2.2 < pose['y'] < 4 and pose['radius'] < 3.6, pose
         elif expected == 'winner':
             # Close on the winner, inside the ring and well clear of the crowd.
             assert pose['y'] < 2.1 and pose['radius'] < 4.6, pose
@@ -64,16 +67,21 @@ def check(browser, base):
             assert pose['y'] < 2.2 and pose['radius'] > 3.5, pose
         return pose
 
-    # Start on a shared cycle boundary. Each shot holds 6.5 s, then glides for 3 s.
-    cycle, slot = 47500, 9500
+    # Start on a shared cycle boundary. Shots hold for their own time, then glide for 3 s.
+    shots = [('ringside', 6500), ('sign', 2000), ('corner', 6500), ('high', 6500), ('crane', 6500), ('corner', 6500)]
+    starts, t = [], 0
+    for _, hold in shots:
+        starts.append(t)
+        t += hold + 3000
+    cycle = t
     epoch = (int(time.time()*1000)//cycle+1)*cycle
     command(type='settings', patch={'arenaView':'3d'})
     page.wait_for_selector('canvas[data-renderer="3d"]', timeout=60000)
-    for i, shot in enumerate(['ringside', 'corner', 'high', 'crane', 'corner']):
-        sample(epoch + i*slot + 1500, shot)
-        sample(epoch + i*slot + 6000, shot)
-    # Glides are slow: halfway through a move the camera is between both shots.
-    mid = sample(epoch + slot + 6500 + 1200, 'corner', settled=False)
+    for (shot, hold), start in zip(shots, starts):
+        sample(epoch + start + min(1500, hold // 2), shot)
+        sample(epoch + start + hold - 500, shot)
+    # Glides are slow: early in a move the camera is still between both shots.
+    mid = sample(epoch + starts[2] + 6500 + 1200, 'corner', settled=False)
     assert 1.3 < mid['y'] < 6.4, mid
     sample(epoch + cycle + 1500, 'ringside')
 
@@ -84,8 +92,9 @@ def check(browser, base):
     command(type='settings', patch={'arenaView':'3d', 'streamFormat':'landscape', 'mode':'single', 'duration':120})
     command(type='start')
     page.wait_for_selector('canvas[width="1920"][data-phase="running"]')
-    sample(epoch + cycle + 2*slot + 1500, 'high')
-    sample(epoch + cycle + 3*slot + 1500, 'crane')
+    sample(epoch + cycle + starts[3] + 1500, 'high')
+    sample(epoch + cycle + starts[4] + 1500, 'crane')
+    sample(epoch + cycle + starts[1] + 1000, 'sign')
 
     # A knockout glides to the winner, then the next round returns to the automatic shots.
     ko = command(type='gift', giftId='5655', count=100)

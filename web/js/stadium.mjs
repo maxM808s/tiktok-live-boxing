@@ -47,6 +47,32 @@ function readFans(){
  return models;
 }
 
+// "Follow / like & share" board in TikTok-style pink and cyan. Hebrew is the default
+// stream language; English shows when the game is set to English.
+function drawPromo(material,he){
+ const c=material.map.image.getContext('2d'),W=1024,H=368;
+ const g=c.createLinearGradient(0,0,W,H);
+ g.addColorStop(0,'#2a0a2e');g.addColorStop(.55,'#0d0f2b');g.addColorStop(1,'#04202e');
+ c.fillStyle=g;c.fillRect(0,0,W,H);
+ c.fillStyle='#fe2c55';c.fillRect(0,0,W,8);c.fillStyle='#25f4ee';c.fillRect(0,H-8,W,8);
+ c.strokeStyle='#ffffff22';c.lineWidth=3;c.strokeRect(18,22,W-36,H-44);
+ c.textAlign='center';c.textBaseline='middle';c.direction=he?'rtl':'ltr';
+ const title=he?'שימו עוקב':'HIT FOLLOW',line=he?'תעשו לייק ותשתפו':'LIKE & SHARE';
+ c.font='900 '+(he?150:132)+'px Arial';
+ // Offset pink and cyan copies behind the white title give the familiar split glow.
+ for(const [dx,color] of [[-5,'#25f4ee'],[5,'#fe2c55'],[0,'#ffffff']]){c.fillStyle=color;c.fillText(title,W/2+dx,138+(dx?3:0),W-120)}
+ c.font='800 '+(he?78:70)+'px Arial';c.fillStyle='#bff9fb';c.fillText(line,W/2,272,W-260);
+ // A heart and a share arrow on either side of the second line.
+ const heart=(x,y,r)=>{c.beginPath();c.moveTo(x,y+r*.9);c.bezierCurveTo(x-r*1.6,y-r*.2,x-r*.7,y-r*1.3,x,y-r*.45);
+  c.bezierCurveTo(x+r*.7,y-r*1.3,x+r*1.6,y-r*.2,x,y+r*.9);c.fillStyle='#fe2c55';c.fill()};
+ const share=(x,y,r)=>{c.beginPath();c.moveTo(x+r,y-r*.15);c.lineTo(x+r*.1,y-r*.95);c.lineTo(x+r*.1,y-r*.5);
+  c.quadraticCurveTo(x-r*.9,y-r*.45,x-r*1.05,y+r*.85);c.quadraticCurveTo(x-r*.55,y+r*.1,x+r*.1,y+r*.2);
+  c.lineTo(x+r*.1,y+r*.65);c.closePath();c.fillStyle='#25f4ee';c.fill()};
+ const half=Math.min(c.measureText(line).width,W-260)/2;
+ heart(W/2-half-62,272,30);share(W/2+half+62,272,30);
+ material.map.needsUpdate=true;
+}
+
 export function stadium(scene,painted,mesh,mat){
  const extras=readFans(),near=spectators(),fans=[...extras,...near],batch=new Map(),dummy=new T.Object3D();
  const cube=new T.BoxGeometry(),tube=new T.CylinderGeometry(1,1,1,10);
@@ -67,6 +93,7 @@ export function stadium(scene,painted,mesh,mat){
  const metal=new T.MeshStandardMaterial({color:0xffffff,metalness:.38,roughness:.42});
  const matte=new T.MeshLambertMaterial(),led=new T.MeshBasicMaterial();
  const rings=[],signs=[];
+ let promo=null,promoLanguage;
  const clock={value:0},energy={value:0};
  // Physically based shading (like the fighters) gives bodies and faces real light and shade.
  const crowd=new T.MeshStandardMaterial({vertexColors:true,roughness:.82,metalness:0});
@@ -195,6 +222,16 @@ export function stadium(scene,painted,mesh,mat){
    display.position.copy(at(sign*4.44,3.44,-8.886));display.rotation.y=angle;
    signs.push({screen,blue:(side%2===0)===(sign<0)});
   }
+  if(side===0){
+   // Follow / like / share sign, mounted on top of the back wall above the gantry.
+   box(0,6.3,-9.08,5.95,2.16,.22,0x2b3d58,metal);
+   box(0,5.19,-9.0,5.7,.05,.06,0x25f4ee,led);
+   for(const sign of [-1,1])rod([2.6*sign,5.3,-9.2],[2.6*sign,5.36,-9.2],.06,steel);
+   const screen=painted(1024,368,()=>{});
+   const display=mesh(new T.PlaneGeometry(5.75,2.0),screen,0,0,0);
+   display.position.copy(at(0,6.3,-8.96));display.rotation.y=angle;
+   promo=screen;
+  }
   for(const y of [4.75,5.21])rod([-8.35,y,-8.52],[8.35,y,-8.52],.044,steel);
   for(let i=0;i<32;i++){
    const x=(i-16)*.522;
@@ -237,6 +274,11 @@ export function stadium(scene,painted,mesh,mat){
   for(const {geo} of fans)geo.userData.renderVisible?.(frustum);
   clock.value=time%4096;energy.value=power;
   for(const obj of rings)obj.visible=high>.43;
+  if(promo){
+   // A gentle glow pulse; the text is only redrawn when the language changes.
+   promo.color.setScalar(.88+.12*Math.sin(time*2.3));
+   if(promoLanguage!==s.language){promoLanguage=s.language;drawPromo(promo,s.language==='he')}
+  }
   const key=JSON.stringify([s.language,s.blueName,s.redName,s.blueScore,s.redScore,s.round]);
   if(key===last)return;
   last=key;
