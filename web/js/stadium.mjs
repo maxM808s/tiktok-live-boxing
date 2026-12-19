@@ -84,6 +84,8 @@ export function stadium(scene,painted,mesh,mat){
  audience.onBeforeCompile=crowd.onBeforeCompile;
  let seed=8357;
  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ let fillSeed=40721;
+ function fill(){fillSeed=(Math.imul(fillSeed,1664525)+1013904223)>>>0;return fillSeed/4294967296}
  function emit(geo,material,color){
   const key=geo.id+'/'+material.id;
   if(!batch.has(key))batch.set(key,{geo,material,items:[]});
@@ -133,6 +135,25 @@ export function stadium(scene,painted,mesh,mat){
   box(0,-.29,-3.45,6.9,.52,.09,0x0c1a34);
   for(const y of [-.06,-.49])box(0,y,-3.51,6.96,.025,.04,team,led);
   // Fan seating. Leave aisles clear and turn each person toward the action.
+  function seat(rng,x,y,z,row){
+   const detailed=row<3||rng()<.36;
+   const pool=detailed?near:extras;
+   // Avoid identical poses in adjacent seats and consecutive rows.
+   let style=Math.floor(rng()*pool.length);
+   for(let tries=0;tries<pool.length;tries++){
+    // Original fans only look at original neighbours, so their poses are unchanged.
+    if(!seated.some(([person,col,tier,extra])=>(rng===fill||!extra)&&person===pool[style]&&Math.abs(x-col)<1.6&&row-tier<2))break;
+    style=(style+1)%pool.length;
+   }
+   seated.push([pool[style],x,row,rng===fill]);
+   const fan=pool[style],standing=detailed?fan.standing:[1,3,6].includes(style);
+   const scale=.87+rng()*.107;
+   dummy.position.copy(at(x,y+(standing?.055:.425-.39*scale),z+(standing?.284:-.086)));
+   dummy.rotation.set(0,angle-Math.atan2(x,-z)*.74+(rng()-.5)*.25,0);
+   dummy.scale.set(scale*(.94+.14*rng()),scale,scale);dummy.updateMatrix();
+   const tempo=fan.gesture==='clap'?6.2:fan.gesture==='wave'?3.4:2.2;
+   fan.people.push([dummy.matrix.clone(),rng()*6.28,tempo+rng()*3,(.54+.22*rng())*(1-row*.061)]);
+  }
   const seated=[];
   for(let row=0;row<5;row++){
    const z=-4.79-row*.88,y=-.42+row*.441,span=-z-.43;
@@ -150,23 +171,14 @@ export function stadium(scene,painted,mesh,mat){
     box(x,y+.359,z-.115,.693,.014,.436,0x080e1e);
     box(x,y+.395,z-.116,.685,.081,.49,tint,vinyl);
     box(x,y+.571,z-.325,.677,.43,.104,tint,vinyl);
-    if(random()<(row===0?.36:.42))continue;
-    const detailed=row<3||random()<.36;
-    const pool=detailed?near:extras;
-    // Avoid identical poses in adjacent seats and consecutive rows.
-    let style=Math.floor(random()*pool.length);
-    for(let tries=0;tries<pool.length;tries++){
-     if(!seated.some(([person,col,tier])=>person===pool[style]&&Math.abs(x-col)<1.6&&row-tier<2))break;
-     style=(style+1)%pool.length;
+    // The original seats keep their own random sequence, so existing spectators stay put.
+    // Most seats that used to be empty now get a fan from a second sequence; a few stay free.
+    if(random()<(row===0?.36:.42)){
+     if(fill()<(row===0?.22:.18))continue;
+     seat(fill,x,y,z,row);
+     continue;
     }
-    seated.push([pool[style],x,row]);
-    const fan=pool[style],standing=detailed?fan.standing:[1,3,6].includes(style);
-    const scale=.87+random()*.107;
-    dummy.position.copy(at(x,y+(standing?.055:.425-.39*scale),z+(standing?.284:-.086)));
-    dummy.rotation.set(0,angle-Math.atan2(x,-z)*.74+(random()-.5)*.25,0);
-    dummy.scale.set(scale*(.94+.14*random()),scale,scale);dummy.updateMatrix();
-    const tempo=fan.gesture==='clap'?6.2:fan.gesture==='wave'?3.4:2.2;
-    fan.people.push([dummy.matrix.clone(),random()*6.28,tempo+random()*3,(.54+.22*random())*(1-row*.061)]);
+    seat(random,x,y,z,row);
    }
   }
   // Entrance tunnel, rim lights, braced steel floodlight gantry and LED boards.
