@@ -20,6 +20,7 @@ export function createStateValidator(defaults,giftRules){
   const encoded=JSON.stringify(value);if(new TextEncoder().encode(encoded).length>MAX_STATE_BYTES)throw Error('State too large');
   const out={};for(const key of Object.keys(defaults))out[key]=value[key]??defaults[key];
   if(!['en','he'].includes(out.language)||!['ready','running','intermission','paused','finished'].includes(out.phase)||![null,'blue','red','draw'].includes(out.winner))throw Error('Invalid match flags');
+  if('preset' in out&&!['bibi','football','custom'].includes(out.preset))throw Error('Invalid preset');
   const maximum=out.maxHp??100;
   if(!integer(maximum,1,MAX_HP))throw Error('Invalid maximum health');
   if(!HIT_LIMITS.includes(out.hitLimit??0))throw Error('Invalid damage limit');

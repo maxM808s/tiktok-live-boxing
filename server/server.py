@@ -1,14 +1,16 @@
 """Loopback-only arena server. Serves an explicit public-file list, never the folder."""
 import argparse
 import json
+import os
 import re
+import tempfile
 import socket
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
-from match_server import ENDLESS_MODES, HIT_LIMITS, MAX_HP, clock_tick, command
+from match_server import ENDLESS_MODES, HIT_LIMITS, MAX_HP, SETTINGS, clock_tick, command, reset_match
 from capture_window import launch_capture_window
 
 # Everything the browser loads lives in web/. URLs stay at the site root (/overlay.html, /js/app.js …).
@@ -60,6 +62,11 @@ def validate_state(value):
     if not keys.issubset(value):
         raise ValueError('Missing state fields')
     out = {key: value[key] for key in keys}
+    names = (out['blueName'], out['redName'])
+    inferred = 'bibi' if names == ('BIBI', 'EISENKOT') else 'football' if names == ('MESSI', 'RONALDO') else 'custom'
+    out['preset'] = value.get('preset', inferred)
+    if out['preset'] not in ('bibi', 'football', 'custom'):
+        raise ValueError('Invalid preset')
     out['maxHp'] = value.get('maxHp', 100)
     if not number(out['maxHp'], 1, MAX_HP):
         raise ValueError('Invalid maximum health')
@@ -123,6 +130,45 @@ def validate_state(value):
             raise ValueError('Invalid action identity')
         out['action'] = {key: action[key] for key in ('side', 'type', 'power', 'amount', 'giftId', 'name', 'at', 'id')}
     return out
+
+
+def settings_file():
+    # Store per Windows user, outside both the checkout and the served directory.
+    root = os.environ.get('LOCALAPPDATA') or os.environ.get('XDG_CONFIG_HOME')
+    return (Path(root) if root else Path.home() / '.config') / 'TikTokLiveBoxing' / 'settings.json'
+
+
+def read_setup(path):
+    if path is None or not path.is_file() or path.is_symlink():
+        return None
+    try:
+        with path.open('rb') as stream:
+            raw = stream.read(MAX_BODY + 1)
+        if len(raw) > MAX_BODY:
+            raise ValueError('Oversized settings')
+        setup = json.loads(raw.decode('utf-8'))
+        if not isinstance(setup, dict) or set(setup) != SETTINGS or not number(setup['duration'], 15, 300):
+            raise ValueError('Invalid settings')
+        setup['revision'] = 0
+        reset_match(setup)
+        return validate_state(setup)
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError):
+        print('Could not load Boxing settings. Falling back to the dashboard copy.')
+        return None
+
+
+def write_setup(path, state):
+    settings = {key: state[key] for key in sorted(SETTINGS)}
+    data = json.dumps(settings, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # A shutdown during a write must leave the previous complete file intact.
+    temp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with temp:
+            temp.write(data)
+        os.replace(temp.name, path)
+    finally:
+        Path(temp.name).unlink(missing_ok=True)
 
 
 class ArenaHandler(SimpleHTTPRequestHandler):
@@ -195,7 +241,10 @@ class ArenaHandler(SimpleHTTPRequestHandler):
             with self.lock:
                 type(self).advance()
                 snapshot = type(self).state
-            self.reply(200, {'protocol': 'boxing-arena-v1', 'clock': 'server', 'state': snapshot})
+            body = {'protocol': 'boxing-arena-v1', 'clock': 'server', 'state': snapshot}
+            if snapshot is None and getattr(self.server, 'saved_setup', None):
+                body['savedSetup'] = self.server.saved_setup
+            self.reply(200, body)
             return
         name = 'index.html' if path == '/' else (path[1:] if path.startswith('/') else path)
         if name not in PUBLIC_FILES or path not in ('/', '/' + name):
@@ -269,6 +318,9 @@ class ArenaHandler(SimpleHTTPRequestHandler):
                 else:
                     type(self).state = state
                     status, body = 200, {'ok': True, 'clock': 'server', 'state': state}
+                    if getattr(self.server, 'settings_path', None) and (
+                            current is None or self.path == '/api/state' or data.get('type') in ('settings', 'start')):
+                        body['settingsSaved'] = self.server.persist_setup(state)
             # A slow response must not hold the match clock or other gifts.
             self.reply(status, body)
         except (ValueError, TypeError, UnicodeDecodeError, RecursionError, OverflowError):
@@ -278,6 +330,23 @@ class ArenaHandler(SimpleHTTPRequestHandler):
 
 
 class ArenaHTTPServer(ThreadingHTTPServer):
+    def __init__(self, address, handler, *, settings_path=None):
+        super().__init__(address, handler)
+        self.settings_path = settings_path
+        self.saved_setup = read_setup(settings_path)
+
+    def persist_setup(self, state):
+        if self.saved_setup and all(self.saved_setup[key] == state[key] for key in SETTINGS):
+            return True
+        try:
+            write_setup(self.settings_path, state)
+        except OSError:
+            return False
+        self.saved_setup = {key: state[key] for key in SETTINGS}
+        self.saved_setup['revision'] = 0
+        reset_match(self.saved_setup)
+        return True
+
     def serve_forever(self, poll_interval=0.1):
         stopped = threading.Event()
         def run_clock():
@@ -299,7 +368,7 @@ if __name__ == '__main__':
     parser.add_argument('--open-dashboard', action='store_true')
     args = parser.parse_args()
     print(f'Boxing Arena: http://127.0.0.1:{args.port}/index.html', flush=True)
-    server = ArenaHTTPServer(('127.0.0.1', args.port), ArenaHandler)
+    server = ArenaHTTPServer(('127.0.0.1', args.port), ArenaHandler, settings_path=settings_file())
     if args.open_dashboard:
         import webbrowser
         threading.Thread(target=lambda: webbrowser.open(f'http://127.0.0.1:{args.port}/index.html'), daemon=True).start()

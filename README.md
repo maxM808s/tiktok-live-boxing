@@ -10,11 +10,19 @@ Requirements: Python 3, a modern browser, and TikFinity Desktop for live gift ev
 
 1. Download the repository, or pull the latest `main` updates in GitHub Desktop.
 2. On Windows, double-click **Start-Boxing.cmd**. The dashboard opens automatically. If needed, open http://127.0.0.1:8766/index.html.
-3. In **Match setup**, choose fighters, language, round duration, and gift assignments. Press **Save settings**. Game mode and health changes apply immediately.
+3. In **Match setup**, choose fighters, language, round duration, and gift assignments. Changes save automatically. Finish editing a text or number field by clicking outside it.
 4. In **Live control**, press **Start match**. Use the gift simulation controls to check damage and healing before connecting live events.
 5. Keep the server and one dashboard open while streaming. The dashboard receives TikFinity gifts; the server manages round timing and synchronizes the overlay.
 
 On other systems, run `python server/server.py` from the project folder and open the dashboard URL above. When updating, close the old server before starting the launcher again.
+
+## Remembering settings
+
+The launcher saves the fighter preset, names, portrait links, match rules, health, damage limit, gift assignments, language, gift panel position, camera and stream format. On Windows the file is `%LOCALAPPDATA%\TikTokLiveBoxing\settings.json`. It stays outside the game folder when you pull updates. Portrait URLs are stored as plain text, so use public image links.
+
+After closing both the dashboard and the launcher, start with **Start-Boxing.cmd** to open a fresh match with your saved setup. **Reset** keeps the setup. If a disk write fails, check folder permissions and press **Save settings** to retry.
+
+The browser remembers the connection type and simple local WebSocket addresses separately. Remote bridge addresses, paths and tokens are excluded. Press **Connect** each session.
 
 ## Stream format
 
@@ -77,7 +85,7 @@ In **Match setup → Gift library & healing**:
 
 1. Assign punch gifts to the blue or red fighter using the gift library.
 2. Select one healing gift per fighter using the healing selectors. Leave the selection empty to disable healing.
-3. Press **Save settings** to apply the assignments.
+3. Assignments take effect immediately, including during a live match. Check the saved status in **Match setup**.
 
 Each gift can have only one assignment across the game. Assigning it elsewhere moves it from its previous slot. Multiple punch gifts can support each fighter. By default, Rose supports blue and TikTok supports red; neither fighter has a healing gift selected.
 
@@ -160,7 +168,7 @@ python tests/core/api_flow.py
 python tests/core/security_server.py
 ```
 
-With Chromium and Python Playwright installed, run `python tests/browser/gift_library.py` and `python tests/browser/gift_animation.py`. These start isolated local servers and simulate TikFinity events. The JavaScript browser scripts in `tests/browser/` use a dedicated Chromium debugging session and the server ports specified in each script. Automated tests do not establish actual TikFinity LIVE or Windows capture compatibility.
+With Chromium and Python Playwright installed, run `python tests/browser/settings.py`, `python tests/browser/gift_library.py` and `python tests/browser/gift_animation.py`. These start isolated local servers and simulate TikFinity events. The JavaScript browser scripts in `tests/browser/` use a dedicated Chromium debugging session and the server ports specified in each script. Automated tests do not establish actual TikFinity LIVE or Windows capture compatibility.
 
 See [SECURITY.md](SECURITY.md) for the security review, local trust boundary, and replay-protection limitations.
 

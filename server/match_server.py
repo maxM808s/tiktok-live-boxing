@@ -8,7 +8,7 @@ MAX_INTEGER = 9007199254740991
 MAX_HP = 100000
 # Optional per-gift cap, as a percentage of maximum health. 0 means no cap.
 HIT_LIMITS = (0, 10, 25, 50)
-SETTINGS = {'maxHp', 'arenaView', 'streamFormat', 'mode', 'language', 'blueName', 'redName', 'blueImage', 'redImage', 'duration',
+SETTINGS = {'preset', 'maxHp', 'arenaView', 'streamFormat', 'mode', 'language', 'blueName', 'redName', 'blueImage', 'redImage', 'duration',
             'giftInfoPosition', 'hitLimit', 'blueAttackGifts', 'redAttackGifts', 'blueHealGift', 'redHealGift'}
 
 
