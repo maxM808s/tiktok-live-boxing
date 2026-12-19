@@ -1,6 +1,6 @@
 import {roundSeconds,clockText,matchDefaults,startMatch,resetMatch,settleRound,pauseMatch,tickMatch,healthWinner} from "./match.mjs";
 import {createTikFinityAdapter} from "./tikfinity.mjs";
-import {createGiftRules,giftDefaults,giftEffect} from "./gift-rules.mjs";
+import {createGiftRules,giftDefaults,giftEffect,searchCatalog} from "./gift-rules.mjs";
 import {createStateValidator,safePortraitURL,safeSocketURL,MAX_STATE_BYTES} from "./security.mjs";
 const catalogResponse=await fetch("./data/catalog.json");
 if(!catalogResponse.ok)throw Error("Gift library could not load. Restart Start-Boxing.cmd and refresh.");
@@ -206,6 +206,7 @@ localize();
 
 // Gift assignments are drafted locally until Save settings is pressed.
 if($("giftLibrary")){
+ let pageSize=154,previousSearch="";
  let librarySignature="",testSignature="",healingSignature="";
  const slotLabel=(side,type)=>state.language==="he"?(side==="blue"?"כחול":"אדום")+" · "+(type==="heal"?"ריפוי":"נזק"):(side==="blue"?"Blue":"Red")+" · "+(type==="heal"?"Heal":"Damage");
  function route(id){for(const side of ["blue","red"]){if(giftDraft[side+"HealGift"]===id)return [side,"heal"];if(giftDraft[side+"AttackGifts"].includes(id))return [side,"gift"]}return null}
@@ -227,16 +228,21 @@ if($("giftLibrary")){
   if(healingKey!==healingSignature){healingSignature=healingKey;for(const side of ["blue","red"]){
    $(side+"HealHeading").textContent=fighterName(side)+(he?" · מתנת ריפוי":" · healing gift");
    const select=$(side+"HealGift");select.replaceChildren();const none=document.createElement("option");none.value="";none.textContent=he?"ללא מתנת ריפוי":"No healing gift";select.append(none);
-   for(const gift of giftCatalog){const option=document.createElement("option");option.value=gift.id;option.textContent=gift.name+" · "+gift.coins+(he?" מטבעות":" coins")+" · #"+gift.id;select.append(option)}
+   for(const gift of giftRules.gifts.values()){const option=document.createElement("option");option.value=gift.id;option.textContent=gift.name+" · "+gift.coins+(he?" מטבעות":" coins")+" · #"+gift.id;select.append(option)}
   }}
   for(const side of ["blue","red"]){$(side+"HealGift").value=giftDraft[side+"HealGift"];const image=$(side+"HealIcon"),gift=giftRules.gifts.get(giftDraft[side+"HealGift"]);image.hidden=!gift;if(gift){image.src=gift.image;image.alt=gift.name}}
-  const signature=JSON.stringify([giftDraft,query,slot,he]);
+  const filter=$("giftFilter").value,sort=$("giftOrder").value;
+  const searchKey=JSON.stringify([query,filter,sort]);
+  if(previousSearch!==searchKey){previousSearch=searchKey;pageSize=154;$("giftLibrary").scrollTop=0}
+  const signature=JSON.stringify([giftDraft,query,slot,he,filter,sort,pageSize]);
   if(signature!==librarySignature){librarySignature=signature;const list=$("giftLibrary");list.replaceChildren();
-   const matches=giftCatalog.filter(g=>g.name.toLowerCase().includes(query)||g.id.includes(query)||String(g.coins)===query);
-   for(const gift of matches){const assigned=route(gift.id),button=document.createElement("button");button.type="button";button.className="gift-card"+(assigned?" assigned-"+assigned[0]+(assigned[1]==="heal"?" healing":""):"");button.dataset.giftId=gift.id;button.setAttribute("aria-pressed",String(assigned?.join(":")===slot));button.onclick=()=>choose(gift.id);
-    const image=document.createElement("img");image.src=gift.image;image.alt="";image.loading="lazy";button.append(image);
-    for(const [className,value]of [["gift-name",gift.name],["gift-value",gift.coins+(he?" מטבעות":" coins")+" · #"+gift.id],["gift-route",assigned?slotLabel(...assigned):(he?"ללא שיוך":"Unassigned")]]){const span=document.createElement(className==="gift-value"?"small":"span");span.className=className;span.textContent=value;button.append(span)}
-    button.setAttribute("aria-label",gift.name+", "+gift.coins+(he?" מטבעות. ":" coins. ")+(assigned?slotLabel(...assigned):(he?"ללא שיוך":"Unassigned")));list.append(button);
+   const matches=searchCatalog(giftCatalog,query,filter,sort,route);
+   const more=$("giftMore");more.hidden=matches.length<=pageSize;
+   more.textContent=(he?"הצגת עוד · ":"Show more · ")+pageSize+" / "+matches.length;
+   for(const gift of matches.slice(0,pageSize)){const assigned=route(gift.id),button=document.createElement("button");button.type="button";button.className="gift-card"+(assigned?" assigned-"+assigned[0]+(assigned[1]==="heal"?" healing":""):"");if(gift.id)button.dataset.giftId=gift.id;else button.disabled=true;button.setAttribute("aria-pressed",String(assigned?.join(":")===slot));button.onclick=()=>choose(gift.id);
+    const image=document.createElement("img");image.loading="lazy";image.referrerPolicy="no-referrer";image.onerror=()=>{image.hidden=true};image.src=gift.image;image.alt="";button.append(image);
+    for(const [className,value]of [["gift-name",gift.name],["gift-value",gift.coins+(he?" מטבעות":" coins")+(gift.id?" · #"+gift.id:"")],["gift-route",!gift.id?(he?"ללא מזהה · תצוגה בלבד":"No ID · preview only"):assigned?slotLabel(...assigned):(he?"ללא שיוך":"Unassigned")]]){const span=document.createElement(className==="gift-value"?"small":"span");span.className=className;span.textContent=value;button.append(span)}
+    button.setAttribute("aria-label",gift.name+", "+gift.coins+(he?" מטבעות. ":" coins. ")+(!gift.id?(he?"ללא מזהה · תצוגה בלבד":"No ID · preview only"):assigned?slotLabel(...assigned):(he?"ללא שיוך":"Unassigned")));list.append(button);
    }
    $("giftCount").textContent=he?matches.length+" מתוך "+giftCatalog.length+" מתנות · מספריית TikTok LIVE Battle":matches.length+" of "+giftCatalog.length+" gifts · TikTok LIVE Battle library";
    const summary=$("giftAssignments");summary.replaceChildren();
@@ -247,6 +253,8 @@ if($("giftLibrary")){
  };
  for(const side of ["blue","red"])$(side+"HealGift").onchange=()=>setHealingGift(side,$(side+"HealGift").value);
  $("giftInfoPosition").onchange=()=>commit({giftInfoPosition:$("giftInfoPosition").value});
+ $("giftMore").onclick=()=>{pageSize+=154;refreshGiftControls()};
+ $("giftFilter").onchange=$("giftOrder").onchange=()=>refreshGiftControls();
  $("giftSearch").oninput=()=>refreshGiftControls();$("giftSlot").onchange=()=>refreshGiftControls();
 }
 

@@ -1,4 +1,4 @@
-// Gift values and images are copied from maxM808s/tiktok-live-battle/catalog.json.
+// Gift metadata and shared artwork from maxM808s/tiktok-live-battle/catalog.json.
 export const MAX_HP=100000;
 // Optional per-gift cap, as a percentage of maximum health. 0 means no cap.
 export const HIT_LIMITS=[0,10,25,50];
@@ -9,7 +9,7 @@ export function giftEffect(coins,count,maxHp,hitLimit){
 }
 export const giftDefaults=()=>({blueAttackGifts:['5655'],redAttackGifts:['5269'],blueHealGift:'',redHealGift:''});
 export function createGiftRules(catalog){
- const gifts=new Map(catalog.map(g=>[String(g.id),g]));
+ const gifts=new Map(catalog.filter(g=>g.id!=null).map(g=>[String(g.id),g]));
  function validate(settings){
   const out={},used=new Set();
   for(const side of ['blue','red']){
@@ -38,4 +38,51 @@ export function createGiftRules(catalog){
    return null;
   }
  };
+}
+
+function giftText(value){
+ return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+}
+function giftSearch(raw,catalog){
+ const q=raw.trim().toLowerCase().replace(/(\d),(?=\d{3}\b)/g,'$1')
+ if(!q)return ()=>0
+ if(q.startsWith('name:'))return g=>giftText(g.name).includes(giftText(q.slice(5)))?1:-1
+ const id=q.match(/^(?:#|id\s*:?\s*)(\d+)$/)
+ if(id)return g=>g.id===id[1]?1:-1
+ const coinValue=t=>parseFloat(t)*(t.endsWith('k')?1000:1)
+ const tier=catalog.some(g=>g.coins===Number(q))
+ const named=!tier&&catalog.some(g=>g.name.toLowerCase()===q)
+ const match=!named&&q.match(/(?:^|\s)(\d+(?:\.\d+)?k?)(?:\s*[-–]\s*(\d+(?:\.\d+)?k?))?(?:\s*(?:coins?|מטבעות))?(?=\s|$)/)
+ const lo=match?coinValue(match[1]):null,hi=match?.[2]?coinValue(match[2]):lo
+ if(!named&&/^\d+$/.test(q)&&!tier)return g=>g.id===q?1:-1
+ const term=giftText(match?q.replace(match[0],' '):q)
+ const compact=term.replaceAll(' ','')
+ const words=term.split(' ')
+ return g=>{
+  if(match&&(g.coins==null||g.coins<lo||g.coins>hi))return -1
+  if(!term)return match?0:-1
+  const name=giftText(g.name),joined=name.replaceAll(' ','')
+  if(joined===compact)return 4
+  if(joined.startsWith(compact))return 3
+  if(joined.includes(compact))return 2
+  if(words.every(word=>name.includes(word)))return 1
+  return -1
+ }
+}
+
+export function searchCatalog(catalog,query,filter,order,route){
+ const rank=giftSearch(query,catalog),results=[]
+ for(const g of catalog){
+  if(filter==='local'&&!g.image.startsWith('assets/'))continue
+  if(filter==='free'&&(!g.id||route(g.id)))continue
+  if(filter==='used'&&!route(g.id))continue
+  const score=rank(g)
+  if(score>=0)results.push({gift:g,score})
+ }
+ return results.sort((a,b)=>{
+  if(order==='name')return a.gift.name.localeCompare(b.gift.name)
+  if(order==='low')return a.gift.coins-b.gift.coins
+  if(order==='high')return b.gift.coins-a.gift.coins
+  return b.score-a.score
+ }).map(r=>r.gift)
 }

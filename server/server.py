@@ -12,13 +12,13 @@ from capture_window import launch_capture_window
 
 # Everything the browser loads lives in web/. URLs stay at the site root (/overlay.html, /js/app.js …).
 WEB = Path(__file__).resolve().parents[1] / 'web'
-CATALOG = {g['id']: g for g in json.loads((WEB / 'data' / 'catalog.json').read_text(encoding='utf-8'))}
+CATALOG = {g['id']: g for g in json.loads((WEB / 'data' / 'catalog.json').read_text(encoding='utf-8')) if g['id'] is not None}
 PUBLIC_FILES = ({'index.html', 'overlay.html', 'css/style.css', 'data/catalog.json', 'vendor/three.module.min.js'}
                 | {'js/' + name for name in ('app.js', 'arena3d.mjs', 'boxer.mjs', 'stadium.mjs', 'spectators.mjs',
                                               'tikfinity.mjs', 'gift-rules.mjs', 'security.mjs', 'match.mjs')}
                 | {'assets/models/' + name for name in ('stands.bin', 'head.glb', 'oxford.jpg', 'supporters.jpg',
                                                          'hands.jpg', 'portraits.jpg', 'wardrobe.jpg')}
-                | {g['image'] for g in CATALOG.values()})
+                | {g['image'] for g in CATALOG.values() if g['image'].startswith('assets/gifts/')})
 MAX_BODY = 16384
 MAX_INTEGER = 9007199254740991
 

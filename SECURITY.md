@@ -54,3 +54,5 @@ Use a dedicated headless browser/test profile. The HTTP dummy-file tests never r
 ## Server clock and capture window
 
 The local server now owns match timing and validates explicit start/reset/pause/settings/gift commands. Snapshot replacement requires the current revision; stale snapshots cannot overwrite a transition. The capture endpoint uses the existing same-origin JSON checks, accepts only an empty object, and launches only a fixed installed Edge/Chrome path with a fixed loopback overlay URL and shell disabled. Browser capture profiles are separate from the dashboard. These endpoints retain the existing trusted-local-application boundary.
+
+Extra gift artwork loads over HTTPS from maxm808s.github.io. GitHub Pages receives normal request metadata, including the requested artwork path and IP address. Gift prices and valid IDs come from the bundled catalog.

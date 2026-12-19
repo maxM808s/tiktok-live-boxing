@@ -64,7 +64,11 @@ Fresh rounds restore both fighters to the selected health limit and clear round 
 
 ## Gifts and healing
 
-The bundled catalog contains 154 gifts with local icons, sourced from [TikTok LIVE Battle](https://github.com/maxM808s/tiktok-live-battle). Prices use the bundled catalog snapshot and may need updating when TikTok gift prices change.
+The [Battle catalog](https://github.com/maxM808s/tiktok-live-battle) snapshot includes 2,576 entries. You can assign 2,384 with known IDs to attack or heal. The 192 without IDs are preview only. Check prices and regional IDs in TikFinity.
+
+The original 154 icons are local. Extra icons load as needed from Battle on GitHub Pages, so pulling this update adds no image files. Without internet, those pictures may be unavailable. Names, prices and game rules remain local. Future changes to Battle’s catalog require a Boxing catalog refresh.
+
+Search **500** for exactly 500 coins, **500-1k** for a range, **rose 1** for roses costing one coin, or **#5655** for an ID. Use **Ready and unassigned** to hide unavailable gifts. **Show more** expands the list.
 
 In **Match setup → Gift library & healing**:
 

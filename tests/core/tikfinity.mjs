@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createTikFinityAdapter} from '../../web/js/tikfinity.mjs';
-import {createGiftRules,giftDefaults,giftEffect} from '../../web/js/gift-rules.mjs';
+import {createGiftRules,giftDefaults,giftEffect,searchCatalog} from '../../web/js/gift-rules.mjs';
 const catalog=JSON.parse(await readFile(new URL('../../web/data/catalog.json',import.meta.url),'utf8'));
-assert.equal(catalog.length,154);
-for(const gift of catalog){assert(Number.isSafeInteger(gift.coins)&&gift.coins>0);await readFile(new URL('../../web/'+gift.image,import.meta.url));}
+assert.equal(catalog.length,2576);
+for(const gift of catalog){assert(Number.isSafeInteger(gift.coins)&&gift.coins>0);if(gift.image.startsWith('assets/'))await readFile(new URL('../../web/'+gift.image,import.meta.url));
+else assert.match(gift.image,/^https:\/\/maxm808s\.github\.io\/tiktok-live-battle\/assets\/gifts\/\d+\.webp$/);}
 const rules=createGiftRules(catalog),settings={...giftDefaults(),blueHealGift:'6064'};
 assert.deepEqual(rules.validate(settings),settings);
+assert.equal(rules.gifts.size,2384);
+assert.equal(rules.gifts.has('null'),false);
+for(const gift of rules.gifts.values()){
+ assert.equal(rules.resolve(gift.id,2,{...giftDefaults(),blueAttackGifts:[gift.id]}).power,gift.coins*2);
+ assert.equal(rules.resolve(gift.id,1,{...giftDefaults(),blueHealGift:gift.id}).type,'heal');
+}
+for(const [query,lo,hi] of [['500',500,500],['1k',1000,1000],['500-1k',500,1000]]){
+ const results=searchCatalog(catalog,query,'all','low');
+ assert.deepEqual(results,catalog.filter(g=>g.coins>=lo&&g.coins<=hi).sort((a,b)=>a.coins-b.coins));
+}
+assert.equal(searchCatalog(catalog,'moneygun','all','default')[0].id,'7168');
+assert.equal(searchCatalog(catalog,'#5655','all','default')[0].name,'Rose');
 assert.equal(rules.resolve('5655',1,settings).power,1,'one coin deals one damage');
 assert.equal(rules.resolve('5655',20,settings).power,20,'combo multiplies coin value');
 assert.equal(rules.resolve('6064',7,settings).type,'heal');
@@ -30,4 +43,4 @@ assert.deepEqual(adapter.receive(gift({repeatEnd:true})),[{giftId:'5655',count:4
 assert.deepEqual(adapter.receive(gift({repeatEnd:true,msgId:'g2'})),[],'completed combo counted once');
 for(const msgId of ['single1','single2'])assert.deepEqual(adapter.receive(gift({giftType:0,groupId:'0',msgId,repeatCount:1})),[{giftId:'5655',count:1}]);
 for(const invalid of [null,[],{}, {event:'gift',data:null},gift({msgId:'',groupId:'',repeatEnd:true}),gift({repeatEnd:true,repeatCount:-1}),gift({giftType:undefined})])assert.throws(()=>adapter.receive(invalid));
-console.log('PASS: 154 catalog gifts/icons, exclusive assignments, exact coin damage/healing, gift-only events, combo completion and replay prevention.');
+console.log('PASS: 2576 catalog entries, exclusive assignments, exact coin damage/healing, gift-only events, combo completion and replay prevention.');
