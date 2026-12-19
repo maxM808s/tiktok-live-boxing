@@ -2,7 +2,7 @@
 import copy
 import uuid
 
-BREAK_MS = 3000
+BREAK_MS = 5000
 ENDLESS_MODES = ('endless', 'untimed')
 MAX_INTEGER = 9007199254740991
 MAX_HP = 100000

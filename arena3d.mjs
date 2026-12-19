@@ -5,19 +5,30 @@ import {buildBoxer} from './boxer.mjs';
 
 const PI=Math.PI, clamp=x=>Math.max(0,Math.min(1,x));
 function ease(x){x=clamp(x);return x*x*(3-2*x)}
+// Slow in and slow out, for camera glides.
+function glide(x){x=clamp(x);return x*x*x*(x*(6*x-15)+10)}
+const mix=(a,b,t)=>a+(b-a)*t;
 
-// Use the same clock in the preview and capture, including before the bell.
-// Gifts and short rounds must not restart the move before it reaches the roof.
-function cameraMix(view,now,finish){
- if(view!=='3d'){
-  const bird=view==='overhead'?1:0;
-  return {high:view==='high'?1:bird,bird,zoom:0};
- }
- const t=(now%14000)/1000;
- // Hold each angle, then descend through the high angle back to ringside.
- const high=ease((t-3.5)/1.75)*(1-ease((t-12)/2));
- const bird=ease((t-7.5)/2)*(1-ease((t-11.5)/1.75));
- return {high:high*(1-finish),bird:bird*(1-finish),zoom:.21*Math.sin(t*PI/7)};
+// Automatic camera: broadcast-style shots, each held, with slow glides between them.
+// a: orbit angle (0 = front), r: distance from ring centre, y: height, look: aim height,
+// tile: floor-score layout (0 ringside … 1 high), tag: shot name for tests and tools.
+export const SHOTS=[
+ {tag:'ringside',a:.06,r:4.3,y:1.85,look:.95,tile:0},
+ {tag:'corner',a:.6,r:3.9,y:1.3,look:1.02,tile:0},
+ {tag:'high',a:.45,r:5.38,y:6.49,look:.425,tile:1},
+ {tag:'crane',a:-.3,r:3.45,y:3.5,look:.74,tile:.3},
+ {tag:'corner',a:-.6,r:3.9,y:1.3,look:1.02,tile:0},
+];
+export const SHOT_HOLD=6500,SHOT_MOVE=3000,CYCLE=SHOTS.length*(SHOT_HOLD+SHOT_MOVE);
+// Same clock in the preview and capture, including before the bell.
+function autoShot(now){
+ const t=((now%CYCLE)+CYCLE)%CYCLE,slot=SHOT_HOLD+SHOT_MOVE,i=Math.floor(t/slot);
+ const from=SHOTS[i],to=SHOTS[(i+1)%SHOTS.length],m=glide((t-i*slot-SHOT_HOLD)/SHOT_MOVE);
+ const shot={tag:m<.5?from.tag:to.tag};
+ for(const key of ['a','r','y','look','tile'])shot[key]=mix(from[key],to[key],m);
+ // A gentle drift keeps held shots alive without feeling like a new move.
+ shot.a+=.05*Math.sin(now/1000*.42);shot.y+=.04*Math.sin(now/1000*.31);
+ return shot;
 }
 
 export function createArena({ctx,fighterName,scoreboard,txt,box}){
@@ -135,6 +146,8 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
  const fighters=[true,false].map(b=>({pose:buildBoxer(scene,b),mark:new T.Vector3(),shoes:[0,1].map(()=>decal(shadow,.56,.286,0,.017,0)),shade:decal(shadow,1.85,1.04,0,.014,0)}));
  const pulse=new T.PointLight(0xffffff,0,2);scene.add(pulse);
  let last=-Infinity,previousView,previousAction,pausedAt=0,phase;
+ let resultSide=null,resultAt=0,heroFrom=0,heroSide='blue',exitAt=0;
+ const shotPos=new T.Vector3(),shotLook=new T.Vector3(),heroPos=new T.Vector3(),heroLook=new T.Vector3();
  const projected=new T.Vector3();
  function draw(s,t){
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
@@ -148,8 +161,19 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   const punch=attack?ease((age-contact*.36)/(contact*.64))*(1-ease((age-contact-.038)/(heavy?.375:.253))):0;
   const hit=attack?ease((age-contact+.024)/.092)*(1-ease((age-contact-.102)/(heavy?.51:.31))):0;
   const ko=s.blueHp===0||s.redHp===0;
-  const finish=ko?ease((age-contact)/.82):0;
-  const {high,bird,zoom}=cameraMix(s.arenaView,now,finish);
+  // Knockout or decision: once the punch has landed, glide to a hero shot of the winner.
+  const winner=['blue','red'].includes(s.winner)&&['finished','intermission','paused'].includes(s.phase)?s.winner:null;
+  if(winner!==resultSide){
+   // Leaving a result (next round or reset): glide back from wherever the hero shot was.
+   if(!winner&&resultSide){heroFrom=hero;heroSide=resultSide;exitAt=now}
+   resultSide=winner;resultAt=winner?(ko&&a?a.at+contact*1000:now):0;
+  }
+  const resultAge=winner?(now-resultAt)/1000:0;
+  // Timed from the result itself, so the preview and capture windows move together.
+  const hero=winner?clamp((resultAge-.45)/1.5):heroFrom*(1-clamp((now-exitAt)/1400));
+  const auto=s.arenaView==='3d'?autoShot(now):null;
+  const bird=(s.arenaView==='overhead'?1:0)*(1-hero);
+  const high=(s.arenaView==='high'?1:auto?auto.tile:0)*(1-hero);
   const overhead=Math.max(high,bird);
   const resized=landscape!==(s.streamFormat==='landscape');
   // On software WebGL, don't queue stale frames behind the previous draw.
@@ -166,13 +190,34 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   if(t-last>=interval-1||previousView!==s.arenaView||previousAction!==a?.id){
    last=t;previousView=s.arenaView;previousAction=a?.id;
    scores[0](s.blueScore,fighterName('blue'),overhead);scores[1](s.redScore,fighterName('red'),overhead);
-   const wave=Math.sin(time*.285);
-   const angle=(.025+.405*wave)*(1-high)+(.43+.135*wave)*high;
-   const distance=(landscape?4.57:4.28)+zoom+finish*(landscape?.86:2.11)-(heavy?.11:.041)*hit;
-   const orbit=(distance*(1-high)+5.38*high)*(1-bird)+.085*bird;
-   const elevation=(1.87+.16*wave)*(1-high)+6.49*high+(landscape?11.55:13.7)*bird;
-   camera.position.set(Math.sin(angle)*orbit,elevation,Math.cos(angle)*orbit);
-   camera.lookAt(0,(.955-.53*high)*(1-bird),0);
+   const punchIn=(heavy?.11:.041)*hit;
+   if(auto){
+    const r=auto.r*(landscape&&auto.tile<.5?1.07:1)-punchIn;
+    shotPos.set(Math.sin(auto.a)*r,auto.y,Math.cos(auto.a)*r);shotLook.set(0,auto.look,0);
+   }else{
+    // Fixed views: ringside, high angle or overhead.
+    const fixedHigh=s.arenaView==='high'||s.arenaView==='overhead'?1:0,fixedBird=s.arenaView==='overhead'?1:0;
+    const wave=Math.sin(time*.285);
+    const angle=(.025+.405*wave)*(1-fixedHigh)+(.43+.135*wave)*fixedHigh;
+    const distance=(landscape?4.57:4.28)-punchIn;
+    const orbit=(distance*(1-fixedHigh)+5.38*fixedHigh)*(1-fixedBird)+.085*fixedBird;
+    const elevation=(1.87+.16*wave)*(1-fixedHigh)+6.49*fixedHigh+(landscape?11.55:13.7)*fixedBird;
+    shotPos.set(Math.sin(angle)*orbit,elevation,Math.cos(angle)*orbit);
+    shotLook.set(0,(.955-.53*fixedHigh)*(1-fixedBird),0);
+   }
+   if(hero>0){
+    // Low and close on the winner, slowly circling. Stays inside the ring, clear of the crowd.
+    const side=resultSide||heroSide,wx=side==='blue'?-.6:.6,dir=side==='blue'?1:-1;
+    // Frame the winner left of centre with the beaten opponent beside them.
+    const orbitAngle=dir*(.3+.14*Math.sin(time*.33));
+    // Landscape has the scoreboard above and the result banner below, so pull wider there.
+    const r=landscape?4.3:3.4;
+    heroPos.set(wx+Math.sin(orbitAngle)*r,(landscape?1.8:1.36)+.05*Math.sin(time*.27),Math.cos(orbitAngle)*r);
+    heroLook.set(wx+dir*.42,landscape?.98:1.05,0);
+    shotPos.lerp(heroPos,glide(hero));shotLook.lerp(heroLook,glide(hero));
+   }
+   camera.position.copy(shotPos);
+   camera.lookAt(shotLook);
    camera.rotateZ(-.095*bird+.009*hit*(a?.side==='red'?1:-1));
    camera.updateMatrixWorld();
    animateStands(time,hit+(s.winner ? .72 : 0),overhead,s,fighterName,camera);
@@ -180,9 +225,10 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    pulse.color.setHex(attack?0xffcf7c:0x47ff91);pulse.intensity=flash*.72;
    for(let i=0;i<2;i++){
     const {pose,shade,shoes}=fighters[i],side=i?'red':'blue',dealt=a?.side===side;
-    const down=s[side+'Hp']===0?(age-contact-.074)/.82:0;
-    const won=s.winner===side&&s.phase!=='paused';
-    const pos=pose(time,dealt?punch:0,dealt?0:hit,down,won?(age-.49)/.47:0,a?.at||0,shoes,fighters[i].mark,dealt?wind:0,heavy);
+    const down=s[side+'Hp']===0?(age-contact-.074)/1.05:0;
+    const won=resultSide===side?(resultAge-(ko?.62:.15))/.55:0;
+    const lost=resultSide&&resultSide!==side&&s[side+'Hp']>0?(resultAge-.1)/.7:0;
+    const pos=pose(time,dealt?punch:0,dealt?0:hit,down,won,a?.at||0,shoes,fighters[i].mark,dealt?wind:0,heavy,lost);
     fighters[i].mark.project(camera);
     shade.position.x=pos.x;shade.position.z=pos.z;
     if(a&&(attack?!dealt:dealt)){
@@ -191,9 +237,9 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
     }
    }
    renderer.render(scene,camera);
-   ctx.canvas.dataset.camera=bird>.65?'overhead':high>.5?'high':'ringside';
+   ctx.canvas.dataset.camera=hero>.5?'winner':auto?auto.tag:bird>.65?'overhead':high>.5?'high':'ringside';
   }else return;
-  compose(s,now,age,bird);
+  compose(s,now,age,bird,hero);
   // A synchronous CPU readback can take longer than the frame interval.
   // Leave the browser time to deliver pending state changes between draws.
   if(software)last=performance.now();
@@ -202,7 +248,7 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
    context.flush();
   }
  }
- function compose(s,now,age,bird){
+ function compose(s,now,age,bird,hero){
   const he=s.language==='he',y=frameY,mid=frameW/2,centerY=y+frameH/2;
   const canvas=ctx.canvas;
   ctx.fillStyle='#060b17';ctx.fillRect(0,0,frameW,landscape?540:960);
@@ -229,7 +275,7 @@ export function createArena({ctx,fighterName,scoreboard,txt,box}){
   text(timer,283,185,22,'#fff','left');
   }
   for(const [i,side] of ['blue','red'].entries()){
-   if(bird>.63)continue;
+   if(bird>.63||hero>.5)continue;
    const hp=s[side+'Hp'],name=fighterName(side);
    const mark=fighters[i].mark;
    const tagWidth=Math.min(138,Math.max(72,name.length*10+18));

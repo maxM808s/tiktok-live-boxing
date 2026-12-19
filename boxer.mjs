@@ -321,9 +321,12 @@ export function buildBoxer(scene,blue){
  }
  root.traverse(part=>{if(part.isMesh)part.castShadow=true});
  const sign=blue?1:-1;
- return function pose(time,attack,recoil,down,win,variation,shoes,mark,wind,heavy){
+ return function pose(time,attack,recoil,down,win,variation,shoes,mark,wind,heavy,lose=0){
   const beat=time*(blue?3.92:4.17)+(blue?0:2.7),bob=Math.sin(beat),step=Math.sin(beat*.47);
   const fall=smooth(down),rise=smooth(win),upright=1-fall;
+  // Celebration: a bounce on the toes and alternating fist pumps. Dejection: guard drops, head hangs.
+  const hop=rise*Math.abs(Math.sin(time*5.4)),pump=Math.sin(time*6.6);
+  const slump=smooth(lose)*upright;
   const style=variation%4,punchSide=style===0?sign:-sign;
   const hook=style===2,uppercut=style===3;
   const slip=Math.sin(beat*.64+.2)*.046*upright;
@@ -331,17 +334,17 @@ export function buildBoxer(scene,blue){
   const stagger=(heavy?.138:.075)*recoil;
   const roll=Math.sin(Math.PI*fall);
   root.position.set(-sign*(.617+.145*fall),0,0);
-  root.rotation.y=sign*1.36;
+  root.rotation.y=sign*(1.36-.7*rise);
   // Shift weight through the hips before rotating the shoulders. Feet have
   // separate contact phases so the body can move over a planted lead foot.
-  const hip=(blue?.873:.851)+.022*bob-.036*attack-.067*load-.042*recoil;
+  const hip=(blue?.873:.851)+.022*bob*(1-rise)-.036*attack-.067*load-.042*recoil+.03*rise+.045*hop-.035*slump;
   body.position.set(slip,hip*upright+.182*fall-.042*roll,
    (.048*step+.155*attack-.052*load-stagger)*upright+.025*fall);
   const twist=punchSide*(.44*load-.39*attack);
   drape(twist+.045*step,attack-.43*load+.24*recoil);
-  body.rotation.set((.237+.036*bob+.115*attack-.36*recoil-.122*rise+.095*load)*upright-1.55*fall,
+  body.rotation.set((.237+.036*bob+.115*attack-.36*recoil-.3*rise+.095*load+.2*slump)*upright-1.55*fall,
    -.218*sign+twist+slip*.9,.068*step*upright+.17*recoil+.115*roll,'YXZ');
-  head.rotation.set(-.058-.34*recoil+.033*bob+.128*load,-body.rotation.y*.7+.15*sign-.31*recoil*sign,.046*step-.225*recoil);
+  head.rotation.set(-.058-.34*recoil+.033*bob+.128*load-.12*rise+.42*slump,-body.rotation.y*.7+.15*sign-.31*recoil*sign,.046*step-.225*recoil);
   body.updateMatrixWorld(true);
   for(const {s,foot,glove,arm,knee,leg,elbow,sleeve,cuff} of limbs){
    const lead=s===sign,swing=s===punchSide?attack:0;
@@ -358,8 +361,11 @@ export function buildBoxer(scene,blue){
    leg(pelvis,knee,ankle);
    const fist=glove.position;
    const arc=Math.sin(swing*Math.PI);
-   fist.set(s*(.146+.14*rise+.035*load),.608+.028*lead+.017*bob+.323*rise-.13*recoil-.052*load,
-    .242+.085*lead-.19*rise+.026*Math.cos(beat+s)-.062*load);
+   fist.set(s*(.146+.035*load),.608+.028*lead+.017*bob-.13*recoil-.052*load,
+    .242+.085*lead+.026*Math.cos(beat+s)-.062*load);
+   // Both fists overhead, pumping in turn.
+   fist.lerp(V(s*(.25+.04*pump*s),1.04+.075*pump*s,.07),rise);
+   fist.lerp(V(s*.19,.3,.15),.8*slump);
    if(swing){
     const target=body.worldToLocal(V(sign*.338,(blue?1.465:1.519)-(hook?.047:0),.032));
     fist.lerp(target,swing);

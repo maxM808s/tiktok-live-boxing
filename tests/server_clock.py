@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import capture_window
-from match_server import clock_tick, command
+from match_server import BREAK_MS, clock_tick, command
 spec = importlib.util.spec_from_file_location('clock_server', Path(__file__).parents[1] / 'server.py')
 server_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server_module)
@@ -126,7 +126,7 @@ class ClockTests(unittest.TestCase):
         s=command(ready(), {'type':'start'}, 1000, server_module.CATALOG)
         s=command(s, {'type':'gift','giftId':'5655','count':100}, 1100, server_module.CATALOG)
         self.assertEqual((s['phase'],s['winner'],s['blueScore']),('intermission','blue',1))
-        s=clock_tick(s,4100)
+        s=clock_tick(s,1100+BREAK_MS)
         self.assertEqual((s['phase'],s['round'],s['redHp']),('running',2,100))
         s=clock_tick(s,s['endsAt'])
         self.assertEqual((s['phase'],s['winner'],s['blueScore']),('intermission','draw',1))

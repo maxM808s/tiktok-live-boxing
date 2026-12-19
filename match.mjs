@@ -1,5 +1,5 @@
 // Match rules for the browser fallback and clock display for every view.
-export const ROUND_BREAK_MS=3000;
+export const ROUND_BREAK_MS=5000;
 export const MATCH_MODES=['single','endless','untimed','best3','best5'];
 export const matchDefaults=()=>({mode:'single',round:1,blueScore:0,redScore:0,nextRoundAt:0,remainingMs:60000,seriesWinner:null});
 export const winsNeeded=mode=>mode==='best3'?2:mode==='best5'?3:mode==='single'?1:Infinity;

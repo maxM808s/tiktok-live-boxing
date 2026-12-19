@@ -34,7 +34,8 @@ The YouTube option changes the video layout only. Viewer gifts still come from T
 Choose **Arena view** above the dashboard preview. The selection applies immediately to the preview and separate capture window, including during a round. Switching views preserves health, points, gift assignments and the timer.
 
 - **2D · Classic** is the default and uses the original artwork.
-- **3D · Auto camera** cycles from ringside to a high angle, then overhead and back every 14 seconds. The preview and capture window follow the same cycle, even before the first round. You can join at any angle. A knockout brings the camera back to the fighters for the result.
+- **3D · Auto camera** works like a TV broadcast: a wide ringside shot, a low corner shot, the high angle, a crane shot over the fighters and the opposite corner. Each shot holds for about 6.5 seconds, then the camera glides slowly (3 seconds) to the next. The preview and capture window follow the same cycle, even before the first round.
+- **Winner shot:** after a knockout or a decision, every 3D view lets the final punch land, then glides to a low, close shot of the winner celebrating (both fists up, bouncing) beside the beaten opponent. On a decision the loser drops their guard and hangs their head. When the next round starts, the camera glides back.
 - **3D · Ringside** keeps the camera close to the fighters.
 - **3D · High angle** looks down at the fighters and floor scores from the side.
 - **3D · Overhead** shows the ring, seating and aisles from directly above.
@@ -50,8 +51,8 @@ Timed rounds last 15–300 seconds and end at the deadline or a knockout. The fi
 | Mode | Behavior |
 | --- | --- |
 | Single timed round | The result remains visible until a new match starts. |
-| Endless timed rounds | After every win or tie, the result appears for three seconds, then a fresh round starts automatically. |
-| Endless rounds · No time limit | The clock shows ∞. Only a knockout ends the round. The winner earns a point and the next round starts three seconds later. |
+| Endless timed rounds | After every win or tie, the result and winner celebration play for five seconds, then a fresh round starts automatically. |
+| Endless rounds · No time limit | The clock shows ∞. Only a knockout ends the round. The winner earns a point and the next round starts five seconds later. |
 | Best of 3 | First to two wins becomes champion. Tied rounds continue the series. |
 | Best of 5 | First to three wins becomes champion. Tied rounds continue the series. |
 

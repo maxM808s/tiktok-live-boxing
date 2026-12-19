@@ -17,7 +17,7 @@ assert.equal(ko.endsAt,0);
 ko.redHp=0;
 ko=patch(ko,settleRound(ko,'blue',911000));
 assert.equal(ko.blueScore,1);
-assert.equal(clockText(roundSeconds(ko,911000)),'0:03');
+assert.equal(clockText(roundSeconds(ko,911000)),clockText(ROUND_BREAK_MS/1000));
 ko=patch(ko,tickMatch(ko,ko.nextRoundAt));
 assert.deepEqual([ko.phase,ko.round,ko.blueScore,ko.redHp,ko.endsAt],['running',2,1,100,0]);
 assert.equal(tickMatch(ko,9999999),null);

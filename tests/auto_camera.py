@@ -32,7 +32,7 @@ def check(browser, base):
         assert res.ok, res.text()
         return res.json()['state']
 
-    def sample(at, expected):
+    def sample(at, expected, settled=True):
         page.evaluate('t => {window.testNow = t}', at)
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
@@ -41,31 +41,60 @@ def check(browser, base):
                 break
             page.wait_for_timeout(100)
         assert pose and pose['time'] == at, (pose, errors)
-        assert page.locator('canvas').get_attribute('data-camera') == expected, pose
+        # A settings change reaches the overlay on its next poll; allow a few frames.
+        settle = time.monotonic() + 5
+        while page.locator('canvas').get_attribute('data-camera') != expected and time.monotonic() < settle:
+            page.wait_for_timeout(100)
+        pose = page.evaluate('window.lastPose')
+        assert page.locator('canvas').get_attribute('data-camera') == expected, (expected, pose)
+        if not settled:
+            return pose
         if expected == 'overhead':
             assert pose['y'] > 16 and pose['radius'] < 0.2, pose
         elif expected == 'high':
             assert 6 < pose['y'] < 7 and pose['radius'] > 5, pose
+        elif expected == 'crane':
+            assert 3 < pose['y'] < 4.2 and 3 < pose['radius'] < 4, pose
+        elif expected == 'corner':
+            assert pose['y'] < 1.6 and 3.4 < pose['radius'] < 4.5, pose
+        elif expected == 'winner':
+            # Close on the winner, inside the ring and well clear of the crowd.
+            assert pose['y'] < 2.1 and pose['radius'] < 4.6, pose
         else:
             assert pose['y'] < 2.2 and pose['radius'] > 3.5, pose
+        return pose
 
-    # Start on a shared cycle boundary. These are capture timestamps only.
-    epoch = (int(time.time()*1000)//14000+1)*14000
+    # Start on a shared cycle boundary. Each shot holds 6.5 s, then glides for 3 s.
+    cycle, slot = 47500, 9500
+    epoch = (int(time.time()*1000)//cycle+1)*cycle
     command(type='settings', patch={'arenaView':'3d'})
     page.wait_for_selector('canvas[data-renderer="3d"]')
-    sample(epoch+1500, 'ringside')
-    sample(epoch+6200, 'high')
-    sample(epoch+10500, 'overhead')
-    sample(epoch+15100, 'ringside')
+    for i, shot in enumerate(['ringside', 'corner', 'high', 'crane', 'corner']):
+        sample(epoch + i*slot + 1500, shot)
+        sample(epoch + i*slot + 6000, shot)
+    # Glides are slow: halfway through a move the camera is between both shots.
+    mid = sample(epoch + slot + 6500 + 1200, 'corner', settled=False)
+    assert 1.3 < mid['y'] < 6.4, mid
+    sample(epoch + cycle + 1500, 'ringside')
 
-    command(type='settings', patch={'streamFormat':'landscape'})
+    command(type='settings', patch={'arenaView':'overhead'})
+    sample(epoch + cycle + 2500, 'overhead')
+    # Single-round mode keeps the result on screen while the test samples it.
+    command(type='settings', patch={'arenaView':'3d', 'streamFormat':'landscape', 'mode':'single'})
     command(type='start')
     page.wait_for_selector('canvas[width="1920"][data-phase="running"]')
-    sample(epoch+20200, 'high')
-    sample(epoch+24500, 'overhead')
-    sample(epoch+29500, 'ringside')
+    sample(epoch + cycle + 2*slot + 1500, 'high')
+    sample(epoch + cycle + 3*slot + 1500, 'crane')
+
+    # A knockout glides to the winner, then the next round returns to the automatic shots.
+    ko = command(type='gift', giftId='5655', count=100)
+    assert ko['redHp'] == 0 and ko['winner'] == 'blue', ko
+    at = ko['action']['at']
+    page.wait_for_selector('canvas[data-winner="blue"]')
+    sample(at + 2500, 'winner')
+    sample(at + 4000, 'winner')
     assert not errors, errors
-    print('PASS: automatic ringside, high, overhead and return in preview and untimed play.')
+    print('PASS: automatic shot cycle with slow glides, fixed overhead, and winner shot after a knockout.')
 
 
 if __name__ == '__main__':
