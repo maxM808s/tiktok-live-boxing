@@ -3,6 +3,25 @@ import * as T from '../vendor/three.module.min.js';
 // Coordinates are in metres. Atlas positions refer to the second 1024px
 // row of wardrobe.jpg or the 480 × 270 supporter portrait grid. Bake each spectator's two poses once at load time.
 const V=(...a)=>new T.Vector3(...a);
+// Rows: [height, width, depth, u, v, span, offset, backU, backV]. Shape values follow a
+// Catmull-Rom curve through the rows; texture coordinates are interpolated linearly.
+function smoothRows(rows){
+ if(rows.length<3)return rows;
+ const full=rows.map(([h,w,d,px,py,span,offset=0,backX=px,backY=py])=>[h,w,d,px,py,span,offset,backX,backY]);
+ const curve=(a,b,c,d,t=.5)=>.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t);
+ const out=[];
+ for(let i=0;i<full.length-1;i++){
+  const p0=full[Math.max(0,i-1)],p1=full[i],p2=full[i+1],p3=full[Math.min(full.length-1,i+2)];
+  out.push(p1);
+  const mid=p1.map((value,k)=>[0,1,2,6].includes(k)?curve(p0[k],value,p2[k],p3[k]):(value+p2[k])/2);
+  // Keep the mid ring between its neighbours and never inside-out.
+  mid[0]=Math.min(Math.max(mid[0],Math.min(p1[0],p2[0])),Math.max(p1[0],p2[0]));
+  mid[1]=Math.max(0,mid[1]);mid[2]=Math.max(0,mid[2]);
+  out.push(mid);
+ }
+ out.push(full[full.length-1]);
+ return out;
+}
 const xAxis=V(1,0,0),up=V(0,1,0),forward=V(0,0,1);
 function fan(woman,standing,gesture,tint,active,look){
  const pos=[],index=[],uv=[],colors=[];
@@ -14,7 +33,11 @@ function fan(woman,standing,gesture,tint,active,look){
  const face=woman?1144:385;
  const neck=hip+.561;
  const tilt=.009*active;
- function section(origin,axis,across,rows,n=10,tone=white,portrait=false){
+ function section(origin,axis,across,rawRows,rawN=10,tone=white,portrait=false){
+  // Smoother silhouettes: more segments around each ring (fingers keep theirs) and an
+  // extra Catmull-Rom ring between each pair. Shapes, colours and UVs follow the same rows.
+  const n=rawN>=8?Math.round(rawN*1.5):rawN;
+  const rows=smoothRows(rawRows);
   const depth=across.clone().cross(axis).normalize();
   const side=axis.clone().cross(depth);
   for(let i=0;i<rows.length;i++){

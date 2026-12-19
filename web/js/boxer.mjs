@@ -88,7 +88,22 @@ function fistMesh(){
  g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  g.setIndex(idx);g.computeVertexNormals();
- return new T.Mesh(g,new T.MeshStandardMaterial({map:hands,roughness:.84,color:0xffecf4}));
+ // Share normals where the back and palm halves meet, so the fist shades as one surface.
+ const p=g.attributes.position,nrm=g.attributes.normal,shared=new Map();
+ for(let i=0;i<p.count;i++){
+  const key=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v*1e5)).join();
+  if(!shared.has(key))shared.set(key,[]);
+  shared.get(key).push(i);
+ }
+ const sum=new T.Vector3(),one=new T.Vector3();
+ for(const list of shared.values()){
+  if(list.length<2)continue;
+  sum.set(0,0,0);for(const i of list)sum.add(one.fromBufferAttribute(nrm,i));
+  sum.normalize();for(const i of list)nrm.setXYZ(i,sum.x,sum.y,sum.z);
+ }
+ // The knuckle grooves fold over near the top of the fist; drawing both sides of the
+ // surface closes the see-through slits there.
+ return new T.Mesh(g,new T.MeshStandardMaterial({map:hands,roughness:.72,color:0xffecf4,side:T.DoubleSide}));
 }
 
 // Meshy side reference in a 480 x 270 design grid. Each station records

@@ -68,7 +68,8 @@ export function stadium(scene,painted,mesh,mat){
  const matte=new T.MeshLambertMaterial(),led=new T.MeshBasicMaterial();
  const rings=[],signs=[];
  const clock={value:0},energy={value:0};
- const crowd=new T.MeshLambertMaterial({vertexColors:true});
+ // Physically based shading (like the fighters) gives bodies and faces real light and shade.
+ const crowd=new T.MeshStandardMaterial({vertexColors:true,roughness:.82,metalness:0});
  crowd.onBeforeCompile=program=>{
   Object.assign(program.uniforms,{clock,energy});
   program.vertexShader='uniform float clock,energy; attribute vec3 cheer; attribute vec2 rhythm;\n'+program.vertexShader.replace('#include <begin_vertex>',`
@@ -80,7 +81,7 @@ export function stadium(scene,painted,mesh,mat){
    transformed.y+=.042*energy*abs(sin(t*.59))*smoothstep(.18,1.2,position.y);
   `);
  };
- const audience=new T.MeshLambertMaterial({vertexColors:true,map:fanMap});
+ const audience=new T.MeshStandardMaterial({vertexColors:true,map:fanMap,roughness:.78,metalness:0});
  audience.onBeforeCompile=crowd.onBeforeCompile;
  let seed=8357;
  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
